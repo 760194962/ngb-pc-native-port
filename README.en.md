@@ -22,12 +22,12 @@ The game's speed is right with any setting: on a 60 / 120 / 240 Hz-class screen 
 refreshes (at most 0.4% from 59.94 Hz), at other refresh rates it is a fixed 59.94 Hz, and it never waits for the screen. The
 settings below only change how evenly frames are shown and whether the picture tears.
 
-| Monitor | Display mode | V-Sync | 60 Hz in fullscreen | Steady game speed | Low-latency present |
+| Monitor | Display mode | V-Sync | 60 Hz in fullscreen | Fixed game clock | Low-latency present |
 |---|---|---|---|---|---|
-| 60 Hz | Any | Exclusive: on or off | No effect | Off | For less lag: on, in exclusive fullscreen with V-Sync |
-| 120 / 240 Hz | Any | Exclusive: on | No effect | Off | No effect |
-| 144 / 165 Hz | Borderless or exclusive | Exclusive: on | On (default) | Off | Off |
-| G-SYNC / FreeSync on | Borderless or exclusive, defaults | On or off | On (default, the most even); off to keep the high refresh | Off | Off |
+| 60 Hz | Borderless (least lag); any | Exclusive: on or off | No effect | Off | On in a window or exclusive; borderless: off for smoothness (see below) |
+| 120 / 240 Hz | Any | Exclusive: on | No effect | Off | Little or no effect |
+| 144 / 165 Hz | Borderless or exclusive | Exclusive: on | On (default) | Off | On in a window or exclusive; borderless: off for smoothness (see below) |
+| G-SYNC / FreeSync on | Borderless or exclusive, defaults | On or off | On (default, the most even); off to keep the high refresh | Off | On in a window or exclusive; borderless: off for smoothness (see below) |
 
 A window on a 144 / 165 Hz screen still shows each frame for 3 and then 2 refreshes (a window cannot change the screen's refresh
 rate by itself); set Windows' refresh rate to 60 Hz for an even window. Details in `Smoothness-Settings-EN.md` in the package.
