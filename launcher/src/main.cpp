@@ -1723,8 +1723,8 @@ struct Painter {
             fill({b.right + 10, b.top, b.right + 430, b.bottom}, kInk, 0.78f, 4);
             text(S(Str::NotReady), {b.right + 20, b.top, b.right + 420, b.bottom}, 13.5f, kAsh);
         } else {
-            // A fixed-clock switch: VRR / high refresh can make the game speed wrong; this pins the game
-            // clock to 59.94 without following the screen.
+            // The fixed game clock (black.ini timer_vblank): the console's 59.94 Hz, never lined up with the screen. Since
+            // 2.3 the clock never waits on the screen, so this is a way to rule the lining-up out, not a speed fix.
             for (const StartToggle &t : kStartToggles) start_toggle(t, {x, 330, x + 620, 370});
         }
 

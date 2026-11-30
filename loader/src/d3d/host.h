@@ -14,7 +14,11 @@ namespace host3d {
 // and the Reset queue that changes one into the other. (Focus was recorded here once and never read: the mouse capture
 // follows the foreground window, host.cpp WM_APP_CAPTURE; removed in 2.2.37.9.)
 enum class WindowMode : uint8_t { Windowed, Exclusive };
-enum class PresentationState : uint8_t { WindowedCopy, ExclusiveCopy, ExclusiveFlip };
+// How the device that exists shows its frames. WindowedCopy: the compositor copies the frame's rectangle out of a back
+// buffer the largest monitor's size. WindowedFlip: the flip model (D3DSWAPEFFECT_FLIPEX), two back buffers the client
+// area's size handed to the compositor whole, with present statistics. ExclusiveFlip: two flipped buffers, vsync or not.
+// ExclusiveCopy: an exclusive device that did not take the flip chain (logged; not expected).
+enum class PresentationState : uint8_t { WindowedCopy, WindowedFlip, ExclusiveCopy, ExclusiveFlip };
 
 struct WindowState {
     std::atomic<WindowMode> requested{WindowMode::Windowed};
@@ -31,8 +35,12 @@ struct WindowState {
     mutable std::mutex reset_lock; // makes reset_reason and reset_requested one publication
 
     bool requested_exclusive() const { return requested.load() == WindowMode::Exclusive; }
-    bool actual_exclusive() const { return presentation.load() != PresentationState::WindowedCopy; }
-    bool present_flip() const { return presentation.load() == PresentationState::ExclusiveFlip; }
+    bool actual_exclusive() const {
+        PresentationState p = presentation.load();
+        return p == PresentationState::ExclusiveCopy || p == PresentationState::ExclusiveFlip;
+    }
+    bool exclusive_flip() const { return presentation.load() == PresentationState::ExclusiveFlip; }
+    bool windowed_flip() const { return presentation.load() == PresentationState::WindowedFlip; }
     bool is_fullscreen() const { return fullscreen.load(); }
     void set_fullscreen(bool on) { fullscreen = on; }
     void request(WindowMode m) { requested = m; }
@@ -43,8 +51,8 @@ struct WindowState {
     }
     void request_reset(const char *why);
     void commit(const D3DPRESENT_PARAMETERS &pp) {
-        // One store: actual_exclusive() and present_flip() must never see two different swapchains.
-        presentation = pp.Windowed ? PresentationState::WindowedCopy
+        // One store: the accessors must never see two different swapchains.
+        presentation = pp.Windowed ? (pp.SwapEffect == D3DSWAPEFFECT_FLIPEX ? PresentationState::WindowedFlip : PresentationState::WindowedCopy)
                        : pp.SwapEffect == D3DSWAPEFFECT_DISCARD && pp.BackBufferCount >= 2 ? PresentationState::ExclusiveFlip
                                                                                            : PresentationState::ExclusiveCopy;
     }
@@ -69,7 +77,7 @@ void frame_layout(RECT *frame, RECT *picture);
 void set_fullscreen(bool on);  // from any thread (PC SETTINGS > VIDEO > FULLSCREEN)
 bool fullscreen();
 bool exclusive(); // the device that exists now is exclusive fullscreen (not merely requested)
-bool present_flip(); // the device that exists now presents with a queue of flips (exclusive with vsync)
+PresentationState presentation(); // how the device that exists now shows its frames
 IDirect3DDevice9 *dev(); // an IDirect3DDevice9Ex (create_device)
 // A small texture the loader writes from the CPU (the gamma ramp, the white texel, the overlay's panels): written in
 // its D3DPOOL_SYSTEMMEM copy, copied into the D3DPOOL_DEFAULT one the draws sample when unlocked. A Direct3D 9Ex
