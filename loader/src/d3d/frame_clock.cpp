@@ -452,29 +452,33 @@ struct Ticker::Impl {
     // starts its frame and reads the pad later and the frame, sent early, still makes the refresh before its tick; the
     // game's speed does not change. A frame that waits for its tick must not get it: a later tick leaves its last work less
     // of the refresh (2.3.0: 2 -> 4.2 ms after the vblank, 6 -> 77 pictures shown twice in 150 s; 2026-11-30, the delay at
-    // 5 ms while the gate had stopped going early: 5 -> 37 in 150 s). So only while frames go early, through a queue of
-    // flips, on a followed fixed refresh, one tick a refresh; back to 0 at once otherwise. The delay is what the frame
-    // leaves: the refresh, less the usual phase, the margin the gate learned, what 97% of frames take after their tick and
-    // 1 ms. It rises 0.5 ms each 2 s towards that, drops to it at once, and on a fall back drops 2 ms and waits 30 s. On
-    // the RTX 3060 no setting kept frames going early long enough to show what it gives: off until measured where they do.
-    double delay = 0, calm_until = 0;
+    // 5 ms while the gate had stopped going early: 5 -> 37 in 150 s).
+    // - The ceiling, every 2 s: what the frame leaves -- the refresh, less the usual phase, the margin the gate learned, what
+    //   97% of frames take after their tick and 1 ms; through a queue of flips, on a followed fixed refresh, one tick a
+    //   refresh. It rises 0.5 ms each 2 s, drops to that at once, and on a fall back of the gate drops 2 ms and waits 30 s.
+    // - The delay itself, each tick (step_frame_delay): towards the ceiling while the gate sends frames early, towards 0 as
+    //   soon as it does not, 1 ms a tick down and 0.25 up. The tick is moved by as much directly, with the phase the clock
+    //   aims at: pulled in by the clock's loop instead it took ~2 s and the error it saw meanwhile (5 ms) is what tells a
+    //   display following our frames (FollowsUs, after 4 s), and frames waited on a late tick all that time.
+    // On the RTX 3060 no setting kept frames going early long enough to show what it gives: off until measured where they do.
+    double delay_cap = 0, delay_now = 0, calm_until = 0;
     uint32_t falls_seen = 0;
     void update_frame_delay(const uint32_t (&b)[PresentTimes::kBins], uint32_t presents)
     {
         const host3d::PresentationState ps = host3d::presentation();
         const int path = ps == host3d::PresentationState::ExclusiveFlip && g_cfg.vsync ? 0
                          : ps == host3d::PresentationState::WindowedFlip && present_stats::live() ? 1 : -1;
-        const bool on = g_cfg.present_early && g_cfg.frame_delay && g_early_now.load() && !g_cfg.tick_phase_ms && path >= 0 && clock.state() == State::Following &&
-                        clock.refreshes() == 1 && !no_fixed_refresh();
+        const bool on = g_cfg.present_early && g_cfg.frame_delay && !g_cfg.tick_phase_ms && path >= 0 &&
+                        clock.state() == State::Following && clock.refreshes() == 1 && !no_fixed_refresh();
         const double now = q.now();
         if (!on) {
-            delay = 0;
+            delay_cap = 0;
             return;
         }
         const uint32_t falls = g_early_falls.load();
         if (falls != falls_seen) {
             falls_seen = falls;
-            delay = std::max(0.0, delay - 0.002);
+            delay_cap = std::max(0.0, delay_cap - 0.002);
             calm_until = now + 30;
             return;
         }
@@ -482,8 +486,28 @@ struct Ticker::Impl {
         const double p = clock.display_period();
         const double ready = PresentTimes::percentile(b, presents, 0.97) / 1000;
         const double target = std::max(0.0, std::min(p / 2, p - Clock::phase_for(p) - g_gate.margin[path].load() - ready - 0.001));
-        if (target < delay) delay = target;
-        else if (now >= calm_until) delay = std::min(target, delay + 0.0005);
+        if (target < delay_cap) delay_cap = target;
+        else if (now >= calm_until) delay_cap = std::min(target, delay_cap + 0.0005);
+    }
+    // Each tick, after the next one is scheduled: the delay a step towards where the gate's state wants it, the next tick
+    // moved by the step and the phase aimed at with it (the clock sees no error from it)
+    void step_frame_delay()
+    {
+        const double want = g_early_now.load() ? delay_cap : 0;
+        const double step = std::max(-0.001, std::min(0.00025, want - delay_now));
+        if (step == 0) return;
+        delay_now += step;
+        due += step;
+        clock.phase = tick_phase();
+    }
+    // The phase the clock aims at: a test's, 1 ms before the vblank without vsync in exclusive fullscreen (the tear in the
+    // blanking), the usual one plus the frame delay, or the usual one (0: Clock::phase_for)
+    double tick_phase() const
+    {
+        return g_cfg.tick_phase_ms ? g_cfg.tick_phase_ms / 1000
+               : exclusive && !g_cfg.vsync ? -0.001
+               : delay_now > 0 ? Clock::phase_for(clock.display_period()) + delay_now
+                                : 0;
     }
     // Low-latency present's deadline, each tick: while following, the first refresh after the tick (from the grid
     // followed) and the period
@@ -508,13 +532,11 @@ struct Ticker::Impl {
         HWND w = host3d::window();
         HMONITOR m = w ? MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST) : MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
         bool ex = host3d::exclusive();
-        clock.phase = g_cfg.tick_phase_ms    ? g_cfg.tick_phase_ms / 1000
-                      : ex && !g_cfg.vsync   ? -0.001
-                      : delay > 0            ? Clock::phase_for(clock.display_period()) + delay // frame delay
-                                             : 0;
-        if (what != Recheck::Full && m == monitor && ex == exclusive && !(what == Recheck::Mode && display.mode_changed(m))) return;
+        const bool was_exclusive = exclusive;
+        exclusive = ex; // tick_phase reads it
+        clock.phase = tick_phase();
+        if (what != Recheck::Full && m == monitor && ex == was_exclusive && !(what == Recheck::Mode && display.mode_changed(m))) return;
         monitor = m;
-        exclusive = ex;
         display.update(m);
         clock.set_timing(display.timing());
     }
@@ -583,7 +605,7 @@ struct Ticker::Impl {
                  "(exclusive), %.2f ms (window); frame delay %.1f ms; on the screen: %u on time, %u late (%u close to the deadline), %u never "
                  "shown",
                  g_early_frames.exchange(0), gated, g_early_switches.exchange(0), g_early_drops.exchange(0), g_gate.margin[0].load() * 1000,
-                 g_gate.margin[1].load() * 1000, delay * 1000,
+                 g_gate.margin[1].load() * 1000, delay_now * 1000,
                  g_gate.on_time.exchange(0), g_gate.late.exchange(0), g_gate.late_close.exchange(0), g_gate.never.exchange(0));
         if (uint32_t presents = g_present_minute.take(bins))
             logf("[clock] Presents: %u, after their tick (before any hold) median %.2f ms, 90%% %.2f, 99%% %.2f, %u over 20 ms%s",
@@ -650,6 +672,7 @@ void Ticker::after_tick()
     const double prev = m.due;
     m.publish_refreshes(prev);
     m.due = m.clock.next(prev);
+    m.step_frame_delay();
     m.rot = m.rot + 0.2 < 1 ? m.rot + 0.2 : m.rot - 0.8;
     m.mid = prev + (0.15 + 0.7 * m.rot) * (m.due - prev);
     g_tick_period.store(m.due - prev);
