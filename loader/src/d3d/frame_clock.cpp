@@ -390,6 +390,7 @@ struct Ticker::Impl {
     uint32_t minute_ticks = 0, minute_following = 0, minute_late = 0;
     std::vector<float> errors, wakes; // phase errors while following; how late each tick woke, us
     bool holding = false; // the variable-refresh hold, as the log last said
+    bool unfixed_last_minute = false; // no_fixed_refresh, as the last minute's counts said
 
     // Readings of where the display is: its scanline and the compositor's last vblank, each to its own grid
     void sample()
@@ -461,6 +462,17 @@ struct Ticker::Impl {
         display.update(m);
         clock.set_timing(display.timing());
     }
+    // Neither grid holds: both started again 10 times or more in a minute (this minute so far, or the last one). A fixed
+    // refresh did so 0-1 times; G-SYNC on the RTX 3060 at 60 Hz 22-142 times (2026-11-30): the display refreshes when a
+    // frame comes, and the readings fit a grid only for a few seconds when the frames come evenly. The clock then follows
+    // its own frames now and then and goes back to the timer (as since 2.3.0); the screen stays even (97.9-99.8% of gaps
+    // within 1 ms), so only the log says so. The scanline alone is not enough: on the Iris Xe it went off its grid for a
+    // while after exclusive mode changes while the compositor's held.
+    bool no_fixed_refresh() const
+    {
+        const Grid &gs = clock.grid(Source::Scanline), &gc = clock.grid(Source::Compositor);
+        return unfixed_last_minute || (gs.restarts >= 10 && gc.restarts >= 10);
+    }
     std::string free_reason() const
     {
         char b[160];
@@ -474,6 +486,7 @@ struct Ticker::Impl {
             snprintf(b, sizeof b, "%.3f Hz is no whole multiple of a rate near 59.94 Hz", 1 / tm.period);
             return b;
         }
+        if (no_fixed_refresh()) return "the display keeps no fixed refresh: its refreshes follow the frames (G-SYNC / FreeSync)";
         return "no steady reading of the display's vblanks (scanline or compositor)";
     }
     void note_state()
@@ -487,10 +500,11 @@ struct Ticker::Impl {
         if (s == State::Following) {
             const double p = clock.display_period();
             logf("[clock] following %ls by its %s: %.4f Hz (%u lines, %u shown), a tick every %d refresh%s = %.4f Hz, %.2f ms after its "
-                 "vblank%s",
+                 "vblank%s%s",
                  display.name(), phase_source(), 1 / p, display.timing().vtotal, display.timing().vactive, clock.refreshes(),
-                 clock.refreshes() > 1 ? "es" : "", 1 / (clock.refreshes() * p),
-                 1000 * clock.target_phase(p), exclusive ? " (exclusive)" : "");
+                 clock.refreshes() > 1 ? "es" : "", 1 / (clock.refreshes() * p), 1000 * clock.target_phase(p),
+                 exclusive ? " (exclusive)" : "",
+                 no_fixed_refresh() ? "; the display keeps no fixed refresh (G-SYNC / FreeSync): these are its refreshes after our frames" : "");
         } else {
             logf("[clock] free 59.94 Hz timer: %s%s", reason.c_str(), exclusive ? " (exclusive)" : "");
         }
@@ -519,11 +533,14 @@ struct Ticker::Impl {
                  presents, PresentTimes::percentile(bins, presents, 0.5), PresentTimes::percentile(bins, presents, 0.9),
                  PresentTimes::percentile(bins, presents, 0.99), bins[PresentTimes::kBins - 1], holding ? "; held" : "");
         const Grid &gs = clock.grid(Source::Scanline), &gc = clock.grid(Source::Compositor);
+        const bool unfixed = gs.restarts >= 10 && gc.restarts >= 10;
         logf("[clock] scanline: %zu calls (median %.0f us, 99%% %.0f), %u failed, %u too slow, %u in the blanking, lines %u-%u, "
-             "%u on its grid, %u off, %u restarts; compositor: %u on its grid, %u off, %u restarts; following the %s",
+             "%u on its grid, %u off, %u restarts; compositor: %u on its grid, %u off, %u restarts; following the %s%s",
              display.calls.size(), pct(display.calls, 0.5), pct(display.calls, 0.99), display.failed, display.slow, display.blank,
              display.lowest == ~0u ? 0 : display.lowest, display.highest, gs.hits, gs.offs, gs.restarts, gc.hits, gc.offs,
-             gc.restarts, clock.state() == State::Following ? phase_source() : "timer");
+             gc.restarts, clock.state() == State::Following ? phase_source() : "timer",
+             unfixed ? "; neither grid holds: the display keeps no fixed refresh (G-SYNC / FreeSync)" : "");
+        unfixed_last_minute = unfixed;
         display.clear_counts();
         clock.clear_grid_counts();
         minute_from = now;
