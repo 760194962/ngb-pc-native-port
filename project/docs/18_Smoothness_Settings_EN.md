@@ -76,12 +76,14 @@ Applies from 2.3.1 (2.3.0's in the version history). What the picture looks like
   screen: it learns how early a frame must be ready; a frame that would miss waits for the beat as usual, and the more often frames fall back the
   longer they must make it before going early again; when early frames reach the screen no sooner, it stops for a while and tries again later.
   Each display mode's boundary (the pad read to the picture on the screen; iGPU = Iris Xe on a 60 Hz screen, RTX = RTX 3060 with G-SYNC):
-  - Window: iGPU about 46 -> 31 ms at little cost (about 2 pictures a minute). Worth turning on.
+  - Window: frames sent early about 46 -> 31 ms at little cost (about 2 pictures a minute); how many go early depends on the scene (iGPU, 150 s:
+    91% in the first minute, 37% in the second). Worth turning on.
   - Window with the screen kept at 144 / 165 Hz: iGPU about 23 -> 10-14 ms; RTX with G-SYNC about 22 -> 9 ms, but the frames come less evenly
     (within +-1 ms 78% -> 68%).
   - Exclusive fullscreen with V-Sync (a fixed refresh): Windows may present exclusive fullscreen differently from one run to the next, about 30,
-    44 or 61 ms with it off (all seen on one PC). On the iGPU it mostly gives about 44 -> 30 ms; on an RTX 3060 driving the screen directly early
-    frames mostly reached the screen no sooner, as with recording / streaming software running: there the program stops it. Fine to turn on.
+    44 or 61 ms with it off (all seen on one PC). In the slow ones, frames sent early about 44 -> 30 ms; when Windows makes exclusive fullscreen
+    fast anyway (about 30 ms), and with recording / streaming software running, early frames reach the screen no sooner and the program stops it
+    (common on the iGPU and the RTX 3060: in 150 s often only the first minute went early). Fine to turn on, but do not count on a gain.
   - Borderless: on the iGPU already the mode with the least lag (about 30 ms); on, frames that make it take about 14 ms, but each return from
     waiting to early drops a picture, about 5 a minute: sensitive eyes may see a brief hitch now and then. Keep it off for smoothness; on only for
     the last bit of lag.

@@ -51,9 +51,7 @@ std::atomic<bool> g_hold_all{true};
 // followed, the refreshes unknown); the minute's counts
 std::atomic<int64_t> g_early_refresh{0}, g_early_first{0}, g_early_period{0};
 std::atomic<uint32_t> g_early_frames, g_early_gated, g_early_switches, g_early_drops;
-std::atomic<uint32_t> g_early_falls; // every fall back so far (the frame delay backs off on one)
 std::atomic<bool> g_unfixed{false};  // the display keeps no fixed refresh (Impl::no_fixed_refresh, every 2 s)
-std::atomic<bool> g_early_now{false}; // frames go early now (the gate, render thread; the frame delay reads it)
 int64_t g_last_present; // render thread: the last Present's time (before_present)
 
 // The gate (render thread only). A frame goes before its tick when it is ready `margin` before the first refresh after
@@ -100,7 +98,6 @@ struct EarlyGate {
         if (!early) return;
         early = false;
         would_make = 0;
-        g_early_falls.fetch_add(1, std::memory_order_relaxed);
         if (since_return < 600) need = std::min(7680u, need * 2);
         g_early_switches.fetch_add(1, std::memory_order_relaxed);
     }
@@ -446,68 +443,14 @@ struct Ticker::Impl {
             else logf("[clock] Presents no longer held");
         }
         holding = hold;
-        update_frame_delay(b, presents);
-    }
-    // Frame delay (tests, --frame-delay; not proven yet): the tick later after the vblank while frames go early, so the game
-    // starts its frame and reads the pad later and the frame, sent early, still makes the refresh before its tick; the
-    // game's speed does not change. A frame that waits for its tick must not get it: a later tick leaves its last work less
-    // of the refresh (2.3.0: 2 -> 4.2 ms after the vblank, 6 -> 77 pictures shown twice in 150 s; 2026-11-30, the delay at
-    // 5 ms while the gate had stopped going early: 5 -> 37 in 150 s).
-    // - The ceiling, every 2 s: what the frame leaves -- the refresh, less the usual phase, the margin the gate learned, what
-    //   97% of frames take after their tick and 1 ms; through a queue of flips, on a followed fixed refresh, one tick a
-    //   refresh. It rises 0.5 ms each 2 s, drops to that at once, and on a fall back of the gate drops 2 ms and waits 30 s.
-    // - The delay itself, each tick (step_frame_delay): towards the ceiling while the gate sends frames early, towards 0 as
-    //   soon as it does not, 1 ms a tick down and 0.25 up. The tick is moved by as much directly, with the phase the clock
-    //   aims at: pulled in by the clock's loop instead it took ~2 s and the error it saw meanwhile (5 ms) is what tells a
-    //   display following our frames (FollowsUs, after 4 s), and frames waited on a late tick all that time.
-    // On the RTX 3060 no setting kept frames going early long enough to show what it gives: off until measured where they do.
-    double delay_cap = 0, delay_now = 0, calm_until = 0;
-    uint32_t falls_seen = 0;
-    void update_frame_delay(const uint32_t (&b)[PresentTimes::kBins], uint32_t presents)
-    {
-        const host3d::PresentationState ps = host3d::presentation();
-        const int path = ps == host3d::PresentationState::ExclusiveFlip && g_cfg.vsync ? 0
-                         : ps == host3d::PresentationState::WindowedFlip && present_stats::live() ? 1 : -1;
-        const bool on = g_cfg.present_early && g_cfg.frame_delay && !g_cfg.tick_phase_ms && path >= 0 &&
-                        clock.state() == State::Following && clock.refreshes() == 1 && !no_fixed_refresh();
-        const double now = q.now();
-        if (!on) {
-            delay_cap = 0;
-            return;
-        }
-        const uint32_t falls = g_early_falls.load();
-        if (falls != falls_seen) {
-            falls_seen = falls;
-            delay_cap = std::max(0.0, delay_cap - 0.002);
-            calm_until = now + 30;
-            return;
-        }
-        if (presents < 30) return;
-        const double p = clock.display_period();
-        const double ready = PresentTimes::percentile(b, presents, 0.97) / 1000;
-        const double target = std::max(0.0, std::min(p / 2, p - Clock::phase_for(p) - g_gate.margin[path].load() - ready - 0.001));
-        if (target < delay_cap) delay_cap = target;
-        else if (now >= calm_until) delay_cap = std::min(target, delay_cap + 0.0005);
-    }
-    // Each tick, after the next one is scheduled: the delay a step towards where the gate's state wants it, the next tick
-    // moved by the step and the phase aimed at with it (the clock sees no error from it)
-    void step_frame_delay()
-    {
-        const double want = g_early_now.load() ? delay_cap : 0;
-        const double step = std::max(-0.001, std::min(0.00025, want - delay_now));
-        if (step == 0) return;
-        delay_now += step;
-        due += step;
-        clock.phase = tick_phase();
     }
     // The phase the clock aims at: a test's, 1 ms before the vblank without vsync in exclusive fullscreen (the tear in the
-    // blanking), the usual one plus the frame delay, or the usual one (0: Clock::phase_for)
+    // blanking), or the usual one (0: Clock::phase_for). A later phase while frames go early (a "frame delay": the pad read
+    // nearer the screen) was tried and taken out, 2026-11-30: it needs frames to go early for long stretches, and on the
+    // Iris Xe and the RTX 3060 the gate fell back more often than every 30 s, so it never moved the tick (docs/30).
     double tick_phase() const
     {
-        return g_cfg.tick_phase_ms ? g_cfg.tick_phase_ms / 1000
-               : exclusive && !g_cfg.vsync ? -0.001
-               : delay_now > 0 ? Clock::phase_for(clock.display_period()) + delay_now
-                                : 0;
+        return g_cfg.tick_phase_ms ? g_cfg.tick_phase_ms / 1000 : exclusive && !g_cfg.vsync ? -0.001 : 0;
     }
     // Low-latency present's deadline, each tick: while following, the first refresh after the tick (from the grid
     // followed) and the period
@@ -602,10 +545,9 @@ struct Ticker::Impl {
         uint32_t bins[PresentTimes::kBins];
         if (uint32_t gated = g_early_gated.exchange(0))
             logf("[clock] low-latency present: %u of %u frames before their tick, %u switches, %u dropped going back to early; margin %.2f ms "
-                 "(exclusive), %.2f ms (window); frame delay %.1f ms; on the screen: %u on time, %u late (%u close to the deadline), %u never "
-                 "shown",
+                 "(exclusive), %.2f ms (window); on the screen: %u on time, %u late (%u close to the deadline), %u never shown",
                  g_early_frames.exchange(0), gated, g_early_switches.exchange(0), g_early_drops.exchange(0), g_gate.margin[0].load() * 1000,
-                 g_gate.margin[1].load() * 1000, delay_now * 1000,
+                 g_gate.margin[1].load() * 1000,
                  g_gate.on_time.exchange(0), g_gate.late.exchange(0), g_gate.late_close.exchange(0), g_gate.never.exchange(0));
         if (uint32_t presents = g_present_minute.take(bins))
             logf("[clock] Presents: %u, after their tick (before any hold) median %.2f ms, 90%% %.2f, 99%% %.2f, %u over 20 ms%s",
@@ -672,7 +614,6 @@ void Ticker::after_tick()
     const double prev = m.due;
     m.publish_refreshes(prev);
     m.due = m.clock.next(prev);
-    m.step_frame_delay();
     m.rot = m.rot + 0.2 < 1 ? m.rot + 0.2 : m.rot - 0.8;
     m.mid = prev + (0.15 + 0.7 * m.rot) * (m.due - prev);
     g_tick_period.store(m.due - prev);
@@ -714,7 +655,6 @@ Early present_before_tick(int64_t now)
     const int path = early_path();
     if (path < 0) { // the gate's history belongs to one queue of flips: leaving it (Alt+Enter, vsync off) forgets it
         g.forget();
-        g_early_now.store(false);
         return Early::Wait;
     }
     g.path = path;
@@ -733,7 +673,6 @@ Early present_before_tick(int64_t now)
             g_early_switches.fetch_add(1, std::memory_order_relaxed);
         }
     }
-    g_early_now.store(g.early);
     if (!g.early) return Early::Wait;
     if (++g.since_return == 1800) g.need = 120;
     g_early_frames.fetch_add(1, std::memory_order_relaxed);
