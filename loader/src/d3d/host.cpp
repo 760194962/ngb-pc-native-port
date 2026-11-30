@@ -827,6 +827,11 @@ bool reset_device_here()
         pp = windowed_params();
     }
     D3DDISPLAYMODEEX mode = exclusive_mode();
+    // Into exclusive fullscreen: the window keeps what it showed last, and the compositor shows that again the moment the
+    // device leaves exclusive fullscreen, before the black frame after that Reset (below) can be presented. Black now, so
+    // what comes back is black (the mode change is black anyway).
+    if (!pp.Windowed && !g_window.actual_exclusive() && SUCCEEDED(g_dev->Clear(0, nullptr, D3DCLEAR_TARGET, D3DCOLOR_XRGB(0, 0, 0), 1.0f, 0)))
+        g_dev->Present(nullptr, nullptr, nullptr, nullptr);
     HRESULT hr = g_devex->ResetEx(&pp, pp.Windowed ? nullptr : &mode);
     if (FAILED(hr)) {
         static unsigned failures; // retried every 50 ms until it succeeds (d3d/device.cpp recover_device)
@@ -845,6 +850,11 @@ bool reset_device_here()
     check_exclusive_present(pp);
     logf("host: device reset, %s %ux%u, vsync %s, present %s", pp.Windowed ? "windowed" : "exclusive fullscreen", pp.BackBufferWidth,
          pp.BackBufferHeight, pp.PresentationInterval == D3DPRESENT_INTERVAL_ONE ? "on" : "off", presentation_name(g_window.presentation.load()));
+    // Back from exclusive fullscreen the compositor shows the window again before the game presents to it, with what the
+    // window held before it went exclusive: under Optimus (the RTX 3060's frames copied to the Iris Xe's panel) a picture
+    // 310 frames old, at once and again when the mode change ended, 2026-11-30. A black frame presented first takes its place.
+    if (pp.Windowed && was_exclusive && SUCCEEDED(g_dev->Clear(0, nullptr, D3DCLEAR_TARGET, D3DCOLOR_XRGB(0, 0, 0), 1.0f, 0)))
+        g_dev->Present(nullptr, nullptr, nullptr, nullptr);
     if (pp.Windowed && g_window.restyle_pending) restyle_windowed(); // now the window can change; it clears the flag on success
     return true;
 }

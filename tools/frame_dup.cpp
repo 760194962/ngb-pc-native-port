@@ -2,7 +2,8 @@
 // usage: frame_dup SECONDS X Y OUT.csv   (X, Y: screen pixel of the game's client top-left; the game runs --frame-marker)
 // The game draws 14 squares of 8x8 at its top-left: white, black, then bits 0-11 of its Present number (white = 1).
 // Each desktop update with a new image gives a line: qpc of the update (LastPresentTime), qpc now, the frame number read
-// (-1: no marker there), the white and black references' luminance.
+// (-1: no marker there; -2: the duplication was lost here, a mode change, until the next line), the white and black
+// references' luminance.
 #include <windows.h>
 #include <d3d11.h>
 #include <dxgi1_2.h>
@@ -58,9 +59,20 @@ int main(int argc, char **argv)
         if (now.QuadPart - t0.QuadPart > (LONGLONG)secs * fq.QuadPart) break;
         DXGI_OUTDUPL_FRAME_INFO fi = {};
         IDXGIResource *res = nullptr;
-        hr = dup->AcquireNextFrame(100, &fi, &res);
+        hr = dup ? dup->AcquireNextFrame(100, &fi, &res) : DXGI_ERROR_ACCESS_LOST;
         if (hr == DXGI_ERROR_WAIT_TIMEOUT) continue;
-        if (FAILED(hr)) { printf("AcquireNextFrame %08lx\n", hr); break; }
+        if (FAILED(hr)) {
+            // The duplication is lost when the display mode changes or a program takes the screen (exclusive fullscreen,
+            // Alt+Enter): a line with frame -2 marks it, then a new one is tried every 10 ms until it is had again
+            if (dup) {
+                fprintf(f, "%lld,%lld,-2,0,0\n", now.QuadPart, now.QuadPart);
+                dup->Release();
+                dup = nullptr;
+            }
+            Sleep(10);
+            o1->DuplicateOutput(dev, &dup);
+            continue;
+        }
         if (fi.LastPresentTime.QuadPart) {
             ID3D11Texture2D *tex = nullptr;
             res->QueryInterface(__uuidof(ID3D11Texture2D), (void **)&tex);
