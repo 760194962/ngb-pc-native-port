@@ -6,6 +6,7 @@
 #include "d3d/frame_clock.h"
 #include "d3d/host.h"
 #include "d3d/perfhud.h"
+#include "d3d/present_stats.h"
 #include "d3d/shader_cache.h"
 #include "d3d/vshader.h"
 #include "input/mouse.h"
@@ -19,6 +20,7 @@
 
 #include <algorithm>
 #include <string>
+#include <vector>
 
 namespace xd3d {
 void texture_pool_start(IDirect3DDevice9 *dev); // texture.cpp: the texture pool filled to its targets
@@ -54,7 +56,12 @@ IDirect3DDevice9Ex *g_devex; // the same device
 bool g_in_scene;
 std::atomic<int> g_win_w, g_win_h; // client area, follows WM_SIZE
 int g_aspect_w = 4, g_aspect_h = 3; // the picture's shape; the window keeps it when resized
-std::atomic<int> g_bb_w, g_bb_h; // host back buffer: the largest monitor, so any window size is drawn 1:1
+std::atomic<int> g_bb_w, g_bb_h; // host back buffer: COPY the largest monitor (any window drawn 1:1), flip the client area
+// Whether windows present by flip (windowed_params), decided once with the first device: a window that has shown a flip
+// swap chain shows nothing presented to it by COPY afterwards (2.2.35: a Reset back to COPY left the screen on its last
+// flip), so a window never changes between the two.
+bool g_window_flip;
+std::atomic<bool> g_dragging{false}; // the player drags the window's frame (WM_ENTERSIZEMOVE .. WM_EXITSIZEMOVE)
 // Exclusive fullscreen (black.ini fullscreen = 2): the device runs with Windowed = FALSE at the desktop's display mode
 // while the window is fullscreen. Entering and leaving it is a Reset at the next Swap (d3d/device.cpp recover_device).
 // One state machine owns the window: request, the device that actually exists and its presentation path.
@@ -272,6 +279,10 @@ LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     case WM_SIZING:
         keep_aspect(wp, (RECT *)lp);
         return TRUE;
+    case WM_ENTERSIZEMOVE: // a drag of the frame (flip_follow_window waits for its end)
+    case WM_EXITSIZEMOVE:
+        g_dragging = msg == WM_ENTERSIZEMOVE;
+        break;
     case WM_GETMINMAXINFO:
         if (g_hwnd) {
             int fw, fh;
@@ -492,7 +503,7 @@ void set_fullscreen(bool on)
 
 bool fullscreen() { return g_hwnd && is_fullscreen(); }
 bool exclusive() { return g_window.actual_exclusive(); }
-bool present_flip() { return g_window.present_flip(); }
+PresentationState presentation() { return g_window.presentation.load(); }
 
 D3DPRESENT_PARAMETERS g_pp; // as created; Reset uses the same
 
@@ -551,8 +562,79 @@ D3DPRESENT_PARAMETERS exclusive_params(D3DPRESENT_PARAMETERS pp, bool *available
     return pp;
 }
 
+// Windows by flip (D3DSWAPEFFECT_FLIPEX), from 2.2.35 (407583b; dropped with that version's clock, which was the part at
+// fault). The compositor takes the client-sized buffer whole instead of copying a rectangle out of a monitor-sized one,
+// and the swap chain says which Present reached the screen at which refresh (present_stats.cpp), which COPY cannot
+// (GetPresentStats: D3DERR_INVALIDCALL). 2.2.35 measured, RTX 3060 driving the panel, 60 Hz window, 150 s: frames shown
+// twice / never 0 as with COPY, Present 0.60 -> 0.49 ms, the game's speed the same. Not:
+// - when the GPU that renders does not drive the window's screen (a laptop's dedicated GPU under Optimus copies its
+//   frames to the other GPU's panel: the statistics were all zeros there);
+// - under Wine (its flip model is not the compositor's);
+// - with --copy-present (tests: the A/B).
+static bool renders_on_the_window_screen()
+{
+    // The display path of the window's monitor names the adapter driving it (QueryDisplayConfig). DXGI's outputs do not
+    // tell: under Optimus the dedicated GPU's adapter lists the panel the integrated GPU drives (2026-11-30: no statistics
+    // there, as in 2.2.35)
+    LUID luid = {};
+    MONITORINFOEXW mi = {};
+    mi.cbSize = sizeof mi;
+    if (FAILED(g_d3d->GetAdapterLUID(D3DADAPTER_DEFAULT, &luid)) ||
+        !GetMonitorInfoW(MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTOPRIMARY), &mi))
+        return true;
+    UINT32 np = 0, nm = 0;
+    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &np, &nm) != ERROR_SUCCESS) return true;
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths(np);
+    std::vector<DISPLAYCONFIG_MODE_INFO> modes(nm);
+    if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &np, paths.data(), &nm, modes.data(), nullptr) != ERROR_SUCCESS) return true;
+    for (UINT32 i = 0; i < np; i++) {
+        DISPLAYCONFIG_SOURCE_DEVICE_NAME sn = {};
+        sn.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+        sn.header.size = sizeof sn;
+        sn.header.adapterId = paths[i].sourceInfo.adapterId;
+        sn.header.id = paths[i].sourceInfo.id;
+        if (DisplayConfigGetDeviceInfo(&sn.header) != ERROR_SUCCESS || wcscmp(sn.viewGdiDeviceName, mi.szDevice)) continue;
+        const LUID &a = paths[i].sourceInfo.adapterId;
+        return a.LowPart == luid.LowPart && a.HighPart == luid.HighPart;
+    }
+    return true;
+}
+static bool decide_window_flip()
+{
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    const char *why = g_cfg.copy_present                                                ? "--copy-present"
+                      : ntdll && GetProcAddress(ntdll, "wine_get_version")              ? "Wine"
+                      : !renders_on_the_window_screen()                                 ? "the GPU that renders does not drive the window's "
+                                                                                            "screen (its frames are copied to another GPU's)"
+                                                                                        : nullptr;
+    if (why) logf("host: windows present by COPY: %s", why);
+    return !why;
+}
+
+// The windowed device's parameters: g_pp (COPY), or by flip two back buffers the client area's size (a flip hands the
+// whole buffer over: present() Resets the device to a new client size once it holds)
+static D3DPRESENT_PARAMETERS windowed_params()
+{
+    D3DPRESENT_PARAMETERS pp = g_pp;
+    if (g_window_flip) {
+        pp.SwapEffect = D3DSWAPEFFECT_FLIPEX;
+        pp.BackBufferCount = 2;
+        pp.BackBufferWidth = std::max(1, g_win_w.load());
+        pp.BackBufferHeight = std::max(1, g_win_h.load());
+    }
+    return pp;
+}
+
 // The presentation path is a property of the device that was actually created, not of the Alt+Enter request.
-static const char *presentation_name(bool flip) { return flip ? "flip" : "copy (window)"; }
+static const char *presentation_name(PresentationState p)
+{
+    switch (p) {
+    case PresentationState::WindowedFlip: return "flip (window)";
+    case PresentationState::ExclusiveFlip: return "flip";
+    case PresentationState::ExclusiveCopy: return "copy (exclusive)";
+    default: return "copy (window)";
+    }
+}
 
 // Direct3D 9 has no query for the swap effect it actually made. At least say when the accepted parameters are not the
 // exclusive flip chain this code assumes; a silent copy chain would make the state lie.
@@ -609,51 +691,71 @@ bool create_device_here()
     // Xe at 60 Hz the game ran at 88.6% speed with 9.5% late frames (r360). Vsync is for exclusive fullscreen only
     // (exclusive_params).
     pp.PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-    g_pp = pp; // the windowed parameters: Reset goes back to them (reset_device)
+    g_pp = pp; // the windowed COPY parameters (windowed_params builds the flip ones from them)
+    static bool decided;
+    if (!decided) {
+        decided = true;
+        g_window_flip = decide_window_flip();
+    }
     bool exclusive_ok = true;
-    if (g_window.requested_exclusive()) pp = exclusive_params(pp, &exclusive_ok);
+    pp = g_window.requested_exclusive() ? exclusive_params(pp, &exclusive_ok) : windowed_params();
     if (g_window.requested_exclusive() && !exclusive_ok) {
         // No display mode to switch to: a fullscreen style on a windowed device is the trap this state exists to avoid.
         logf("host: exclusive display mode not available; starting windowed");
         show_mode(DisplayMode::Window, true);
         g_window.request(WindowMode::Windowed);
         g_window.restyle_pending = true;
+        pp = windowed_params();
     }
     // FPU_PRESERVE: the game's x87 math must keep its precision; MULTITHREADED: loader threads may call in.
     // Not NOWINDOWCHANGES: with it the runtime does not minimise the window and bring it back around Alt+Tab in
     // exclusive fullscreen (r279). The window is restyled only while the device is windowed instead.
-    DWORD flags = D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE | D3DCREATE_MULTITHREADED;
+    // ENABLE_PRESENTSTATS: GetPresentStats has real data only on a device made with it (present_stats.cpp). Should a
+    // driver refuse it or a windowed flip chain, the device is made without them (COPY), then with software vertex
+    // processing.
+    const DWORD common = D3DCREATE_FPU_PRESERVE | D3DCREATE_MULTITHREADED;
+    const struct { DWORD flags; bool lean; } tries[] = {
+        {D3DCREATE_HARDWARE_VERTEXPROCESSING | common | D3DCREATE_ENABLE_PRESENTSTATS, false},
+        {D3DCREATE_HARDWARE_VERTEXPROCESSING | common, true},
+        {D3DCREATE_SOFTWARE_VERTEXPROCESSING | common, true},
+    };
     D3DDISPLAYMODEEX mode = exclusive_mode();
-    HRESULT hr = g_d3d->CreateDeviceEx(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, g_hwnd, flags, &pp, pp.Windowed ? nullptr : &mode, &g_devex);
-    if (FAILED(hr)) {
-        logf("host: CreateDeviceEx failed 0x%08lx, retrying with software vertex processing", hr);
-        const HRESULT hr_hw = hr;
-        flags = D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE | D3DCREATE_MULTITHREADED;
-        hr = g_d3d->CreateDeviceEx(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, g_hwnd, flags, &pp, pp.Windowed ? nullptr : &mode, &g_devex);
-        if (FAILED(hr)) {
-            logf("host: CreateDeviceEx failed 0x%08lx", hr);
-            DeviceFailure &f = g_device_failure;
-            f = {};
-            f.hr_hw = hr_hw;
-            f.hr_sw = hr;
-            f.adapters = g_d3d->GetAdapterCount();
-            if (f.adapters) g_d3d->GetAdapterIdentifier(D3DADAPTER_DEFAULT, 0, &f.id);
-            f.w = pp.BackBufferWidth;
-            f.h = pp.BackBufferHeight;
-            f.exclusive = !pp.Windowed;
-            return false;
+    HRESULT hr = E_FAIL, hr_hw = E_FAIL;
+    for (const auto &t : tries) {
+        if (t.lean && g_window_flip) { // a window by flip is the likelier cause: COPY from now on
+            g_window_flip = false;
+            if (pp.Windowed) pp = g_pp;
+            logf("host: windows present by COPY: the device with present statistics%s was refused", pp.Windowed ? " and flip" : "");
         }
+        hr = g_d3d->CreateDeviceEx(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, g_hwnd, t.flags, &pp, pp.Windowed ? nullptr : &mode, &g_devex);
+        if (SUCCEEDED(hr)) break;
+        if (t.flags & D3DCREATE_HARDWARE_VERTEXPROCESSING) hr_hw = hr;
+        logf("host: CreateDeviceEx (%s vertex processing%s) failed 0x%08lx", (t.flags & D3DCREATE_HARDWARE_VERTEXPROCESSING) ? "hardware" : "software",
+             t.lean ? "" : ", present statistics", hr);
+    }
+    if (FAILED(hr)) {
+        DeviceFailure &f = g_device_failure;
+        f = {};
+        f.hr_hw = hr_hw;
+        f.hr_sw = hr;
+        f.adapters = g_d3d->GetAdapterCount();
+        if (f.adapters) g_d3d->GetAdapterIdentifier(D3DADAPTER_DEFAULT, 0, &f.id);
+        f.w = pp.BackBufferWidth;
+        f.h = pp.BackBufferHeight;
+        f.exclusive = !pp.Windowed;
+        return false;
     }
     g_dev = g_devex;
-    g_bb_w = (int)pp.BackBufferWidth; // exclusive: the display mode's size
+    g_bb_w = (int)pp.BackBufferWidth; // exclusive: the display mode's size; a window by flip: the client area's
     g_bb_h = (int)pp.BackBufferHeight;
     g_window.commit(pp);
+    present_stats::restart(); // a new swap chain: its ids and refreshes start over
     check_exclusive_present(pp);
     if (!pp.Windowed)
         logf("host: exclusive fullscreen %ux%u at %u Hz, vsync %s, present %s", pp.BackBufferWidth, pp.BackBufferHeight, pp.FullScreen_RefreshRateInHz,
-             pp.PresentationInterval == D3DPRESENT_INTERVAL_ONE ? "on" : "off", presentation_name(g_window.present_flip()));
+             pp.PresentationInterval == D3DPRESENT_INTERVAL_ONE ? "on" : "off", presentation_name(g_window.presentation.load()));
     else if (g_cfg.vsync) logf("host: windowed: vsync is not used (the desktop compositor shows the frames without tearing)");
-    if (pp.Windowed) logf("host: present %s", presentation_name(g_window.present_flip()));
+    if (pp.Windowed) logf("host: present %s", presentation_name(g_window.presentation.load()));
     if (g_cfg.api_count) apicount::install(g_dev);
     D3DADAPTER_IDENTIFIER9 id = {};
     g_d3d->GetAdapterIdentifier(D3DADAPTER_DEFAULT, 0, &id);
@@ -716,15 +818,20 @@ bool recreate_device_here()
 bool reset_device_here()
 {
     bool exclusive_ok = true;
-    D3DPRESENT_PARAMETERS pp = g_window.requested_exclusive() ? exclusive_params(g_pp, &exclusive_ok) : g_pp;
+    D3DPRESENT_PARAMETERS pp = g_window.requested_exclusive() ? exclusive_params(g_pp, &exclusive_ok) : windowed_params();
     if (g_window.requested_exclusive() && !exclusive_ok) {
         logf("host: exclusive display mode not available; falling back to a window");
         show_mode(DisplayMode::Window, true);
         g_window.request(WindowMode::Windowed);
         g_window.restyle_pending = true;
-        pp = g_pp;
+        pp = windowed_params();
     }
     D3DDISPLAYMODEEX mode = exclusive_mode();
+    // Into exclusive fullscreen: the window keeps what it showed last, and the compositor shows that again the moment the
+    // device leaves exclusive fullscreen, before the black frame after that Reset (below) can be presented. Black now, so
+    // what comes back is black (the mode change is black anyway).
+    if (!pp.Windowed && !g_window.actual_exclusive() && SUCCEEDED(g_dev->Clear(0, nullptr, D3DCLEAR_TARGET, D3DCOLOR_XRGB(0, 0, 0), 1.0f, 0)))
+        g_dev->Present(nullptr, nullptr, nullptr, nullptr);
     HRESULT hr = g_devex->ResetEx(&pp, pp.Windowed ? nullptr : &mode);
     if (FAILED(hr)) {
         static unsigned failures; // retried every 50 ms until it succeeds (d3d/device.cpp recover_device)
@@ -738,10 +845,16 @@ bool reset_device_here()
     g_bb_h = (int)pp.BackBufferHeight;
     const bool was_exclusive = g_window.actual_exclusive();
     g_window.commit(pp);
+    present_stats::restart(); // a new swap chain: its ids and refreshes start over
     if (pp.Windowed && was_exclusive) g_window.restyle_pending = true; // leaving exclusive always restores the frame
     check_exclusive_present(pp);
     logf("host: device reset, %s %ux%u, vsync %s, present %s", pp.Windowed ? "windowed" : "exclusive fullscreen", pp.BackBufferWidth,
-         pp.BackBufferHeight, pp.PresentationInterval == D3DPRESENT_INTERVAL_ONE ? "on" : "off", presentation_name(g_window.present_flip()));
+         pp.BackBufferHeight, pp.PresentationInterval == D3DPRESENT_INTERVAL_ONE ? "on" : "off", presentation_name(g_window.presentation.load()));
+    // Back from exclusive fullscreen the compositor shows the window again before the game presents to it, with what the
+    // window held before it went exclusive: under Optimus (the RTX 3060's frames copied to the Iris Xe's panel) a picture
+    // 310 frames old, at once and again when the mode change ended, 2026-11-30. A black frame presented first takes its place.
+    if (pp.Windowed && was_exclusive && SUCCEEDED(g_dev->Clear(0, nullptr, D3DCLEAR_TARGET, D3DCOLOR_XRGB(0, 0, 0), 1.0f, 0)))
+        g_dev->Present(nullptr, nullptr, nullptr, nullptr);
     if (pp.Windowed && g_window.restyle_pending) restyle_windowed(); // now the window can change; it clears the flag on success
     return true;
 }
@@ -926,9 +1039,10 @@ void end_scene()
     }
 }
 
-// Exclusive fullscreen at the window size: the frame, drawn at the back buffer's top left, scaled over all of it (a
-// flipped buffer is shown whole, and the frame is the size the final passes and the render work at). StretchRect
-// cannot copy within one surface, so through a target of the frame's size; linear, as Present scales borderless.
+// A flipped buffer is shown whole: a frame smaller than it (exclusive fullscreen at the window size; a window by flip
+// whose buffers have not followed its new size yet) is scaled over all of it from the back buffer's top left, where it
+// was drawn. StretchRect cannot copy within one surface, so through a target of the frame's size; linear, as Present
+// scales a window by COPY.
 namespace {
 IDirect3DSurface9 *g_stretch;
 int g_stretch_w, g_stretch_h;
@@ -954,7 +1068,7 @@ bool present_stretch()
         }
         g_stretch_w = g_frame_w;
         g_stretch_h = g_frame_h;
-        logf("host: exclusive fullscreen at the window size: the %dx%d frame scaled over %dx%d", g_frame_w, g_frame_h, g_bb_w.load(), g_bb_h.load());
+        logf("host: the %dx%d frame scaled over the %dx%d flipped buffer", g_frame_w, g_frame_h, g_bb_w.load(), g_bb_h.load());
     }
     RECT fr = {0, 0, g_frame_w, g_frame_h};
     bool ok = SUCCEEDED(g_dev->StretchRect(bb, &fr, g_stretch, nullptr, D3DTEXF_NONE)) &&
@@ -962,6 +1076,22 @@ bool present_stretch()
                SUCCEEDED(g_dev->StretchRect(g_stretch, nullptr, bb, nullptr, D3DTEXF_NONE))); // a card without linear
     bb->Release();
     return ok;
+}
+
+// A window by flip: its buffers follow its client area, by a Reset once a new size held for 2 frames -- after a drag of
+// the frame, once it ends (one Reset a drag). Meanwhile the frame fits the old buffers (frame_layout) and the compositor
+// scales them: 2.2.35 waited 20 frames always, and a display mode switch showed the old buffers scaled for 0.33 s.
+void flip_follow_window()
+{
+    static int last_w, last_h, same;
+    const int w = g_win_w, h = g_win_h;
+    if (w <= 0 || h <= 0 || IsIconic(g_hwnd) || g_dragging || (w == g_bb_w && h == g_bb_h)) {
+        same = 0;
+        return;
+    }
+    same = w == last_w && h == last_h ? same + 1 : 0;
+    last_w = w, last_h = h;
+    if (same == 2) xd3d::request_device_reset("a window by flip: its buffers to the new client size");
 }
 } // namespace
 
@@ -1028,12 +1158,16 @@ HRESULT present()
     // they piled up in the driver (32 frames and more, r528) and the first Present after the window came back took
     // 1-10 s, a black window with the game stopped (the user, 2026-10-24, borderless; r514-r518). Under plain Direct3D 9
     // an exclusive device was lost there and its Reset dropped the pile; a 9Ex device is not lost.
-    bool whole = g_window.actual_exclusive() && g_frame_w > 0 && g_frame_h > 0 && (g_frame_w < g_bb_w || g_frame_h < g_bb_h) && present_stretch();
-    if (g_cfg.frame_marker) draw_frame_marker();
     // The device decides this, not the Alt+Enter request: until ResetEx succeeds, Present still uses the old device.
-    if (g_window.present_flip()) {
+    const PresentationState p = g_window.presentation.load();
+    const bool flip = p == PresentationState::ExclusiveFlip || p == PresentationState::WindowedFlip;
+    if (p == PresentationState::WindowedFlip) flip_follow_window();
+    bool whole = (g_window.actual_exclusive() || flip) && g_frame_w > 0 && g_frame_h > 0 && (g_frame_w < g_bb_w || g_frame_h < g_bb_h) &&
+                 present_stretch();
+    if (g_cfg.frame_marker) draw_frame_marker();
+    if (flip) { // a flipped buffer is shown whole: no rectangles
         HRESULT hr = g_dev->Present(nullptr, nullptr, nullptr, nullptr);
-        if (g_cfg.tear_trace) note_tear();
+        if (g_cfg.tear_trace && p == PresentationState::ExclusiveFlip) note_tear();
         return hr;
     }
     RECT src = {0, 0, g_frame_w && !whole ? g_frame_w : g_bb_w, g_frame_h && !whole ? g_frame_h : g_bb_h};

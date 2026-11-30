@@ -158,8 +158,8 @@ const Pair kText[(int)Str::Count] = {
     {L"恢复默认设定", L"Restore the defaults"},
     {L"把「显示」页恢复为默认：窗口模式、16:9、自动窗口大小、全屏分辨率跟随屏幕、亮度与伽马 1.00。\n\n按「保存」后才会生效；其他页的设定不受影响。",
      L"Back to the Display page's defaults: window mode, 16:9, automatic window size, fullscreen at the screen\u2019s size, brightness and gamma 1.00.\n\nIt takes effect once saved; the other pages keep their settings."},
-    {L"把「图形」页恢复为默认：渲染 3×、阴影「中」、抗锯齿 FXAA、纹理过滤关、垂直同步关、填补接缝关、特效原尺寸关、性能参数关、显卡高性能。\n\n按「保存」后才会生效；其他页的设定不受影响。",
-     L"Back to the Graphics page's defaults: 3\u00D7 rendering, medium shadows, FXAA anti-aliasing, texture filtering off, vertical sync off, seam fill off, effects at Xbox size off, performance overlay off, the high-performance graphics card.\n\nIt takes effect once saved; the other pages keep their settings."},
+    {L"把「图形」页恢复为默认：渲染 3×、阴影「中」、影子柔化开、抗锯齿 FXAA、纹理过滤关、垂直同步关、全屏时用 60 Hz 开、低延迟呈现关、填补接缝关、特效原尺寸关、屏幕白光开、性能参数关、编译预算关、显卡高性能。\n\n按「保存」后才会生效；其他页的设定不受影响。",
+     L"Back to the Graphics page's defaults: 3\u00D7 rendering, medium shadows, soft shadows on, FXAA anti-aliasing, texture filtering off, vertical sync off, 60 Hz in fullscreen on, low-latency present off, seam fill off, effects at Xbox size off, screen flashes on, performance overlay off, compile budget off, the high-performance graphics card.\n\nIt takes effect once saved; the other pages keep their settings."},
     {L"恢复", L"Restore"},
     {L"保存", L"Save"},
     {L"放弃更改", L"Discard"},
@@ -259,9 +259,6 @@ const Pair kText[(int)Str::Count] = {
     {L"自动分配（实验性）", L"Automatic (experimental)"},
     {L"单核最接近 Xbox，也最稳定。自动分配让游戏线程分到多个性能核上，但游戏的主要计算集中在一个线程，不会更快，实测还略慢一点（第一章约 0.5 毫秒），也可能出现原版没有的问题；遇到异常请改回单核。下次启动游戏时生效。",
      L"One core is closest to the Xbox and the most stable. Automatic spreads the game's threads over the performance cores, but most of its work is on one thread: no faster (about 0.5 ms a frame slower in chapter 1), and it may bring problems the console never had; if so, switch back. Applies from the next start."},
-    {L"稳定游戏速度", L"Steady game speed"},
-    {L"游戏时钟固定 59.94 Hz，任何模式都不跟随屏幕刷新。默认跟随 60 / 120 / 240 Hz 的屏幕，画面更匀；游戏速度不稳时再开。下次启动生效。",
-     L"A fixed 59.94 Hz game clock that never follows the screen, in any mode. By default it follows 60 / 120 / 240 Hz screens for even frames; on only if the speed wavers. Next start."},
     {L"清理着色器缓存", L"Clear shader cache"},
     {L"删除着色器缓存。下次启动游戏会重新编译，可能需要多等一会儿。", L"Delete the shader cache. The next start will compile the shaders again and may take a little longer."},
     {L"删除启动器目录下的着色器缓存？下次启动游戏会重新编译着色器，可能需要多等一会儿。", L"Delete the shader cache in the launcher folder? The next start will compile the shaders again and may take a little longer."},
@@ -344,8 +341,8 @@ const Pair kText[(int)Str::Count] = {
      L"xRevive is another PC port that uses the same Xbox save format, under its game folder\u2019s SaveData\\Ninja Gaiden_ "
      L"Black\\HddData. Choose xRevive\u2019s game folder to import its saves here or export these to it (tested to work both "
      L"ways).\n\nWhichever side is replaced is first backed up to savedata_backups here, so nothing is lost."},
-    {L"窗口：带边框的窗口，可拖动、改大小。\n全屏：独占屏幕，按桌面的分辨率与刷新率显示。\n无边框：铺满屏幕的无边框窗口。\n游戏中按 Alt+Enter 依次切换：窗口 → 无边框 → 窗口 → 全屏 → 窗口 …，无边框和全屏之间总隔着窗口；每次切换，画面右下角会提示当前模式和下一次 Alt+Enter 会切到哪里。退出游戏时记住最后的模式，以及循环进行到哪一步。\n\n性能：模式本身几乎没有影响。但渲染分辨率选「跟随窗口」时，画面越大（全屏、无边框）要画的像素越多，越吃显卡。",
-     L"Window: a framed window you can move and resize.\nFullscreen: takes over the screen at the desktop\u2019s resolution and refresh rate.\nBorderless: a borderless window over the whole screen.\nIn the game, Alt+Enter goes round: window \u2192 borderless \u2192 window \u2192 fullscreen \u2192 window \u2026, always a window between borderless and fullscreen; each switch shows the mode and where the next Alt+Enter goes at the picture\u2019s bottom right. The game keeps the last mode, and where it is in the round, when it quits.\n\nPerformance: the mode itself costs next to nothing. With the render resolution at \u201CWindow size\u201D, a bigger picture (fullscreen, borderless) means more pixels to draw and more GPU time."},
+    {L"窗口：带边框的窗口，可拖动、改大小。\n全屏：独占屏幕，按桌面的分辨率与刷新率显示。\n无边框：铺满屏幕的无边框窗口。\n延迟（读手柄到画面上屏）：集显 60 Hz 屏上无边框约 30 ms 最低（显卡直接驱动这台显示器时，画面直接翻页，不经桌面合成），窗口约 46 ms，全屏约 30–61 ms（每次运行可能不同）；RTX 3060 + G-SYNC 上全屏约 17 ms 最低（屏幕随帧刷新），无边框约 28 ms。笔记本混合模式下用独显（画面由集显输出）时，窗口模式每秒可能有一两次轻微卡顿（跨显卡复制画面，实测 75 秒重复 226 次，无边框 30、全屏 13）：建议用无边框或全屏，或打开独显直连。\n游戏中按 Alt+Enter 依次切换：窗口 → 无边框 → 窗口 → 全屏 → 窗口 …，无边框和全屏之间总隔着窗口；每次切换，画面右下角会提示当前模式和下一次 Alt+Enter 会切到哪里。退出游戏时记住最后的模式，以及循环进行到哪一步。\n\n性能：模式本身几乎没有影响。但渲染分辨率选「跟随窗口」时，画面越大（全屏、无边框）要画的像素越多，越吃显卡。",
+     L"Window: a framed window you can move and resize.\nFullscreen: takes over the screen at the desktop\u2019s resolution and refresh rate.\nBorderless: a borderless window over the whole screen.\nLatency (the pad read to the picture on the screen): on integrated graphics at 60 Hz borderless about 30 ms, the least (when the graphics card drives that screen its frames flip straight to it, not through the desktop compositor), a window about 46 ms, fullscreen about 30-61 ms (it may differ from run to run); on an RTX 3060 with G-SYNC fullscreen about 17 ms, the least (the screen refreshes as frames come), borderless about 28 ms. On a laptop in hybrid mode rendering on the dedicated GPU (the integrated one drives the panel), a window may hitch once or twice a second (the picture copied across GPUs: 226 pictures shown twice in 75 s measured, borderless 30, fullscreen 13): use borderless or fullscreen, or the laptop’s dedicated-GPU-only mode.\nIn the game, Alt+Enter goes round: window \u2192 borderless \u2192 window \u2192 fullscreen \u2192 window \u2026, always a window between borderless and fullscreen; each switch shows the mode and where the next Alt+Enter goes at the picture\u2019s bottom right. The game keeps the last mode, and where it is in the round, when it quits.\n\nPerformance: the mode itself costs next to nothing. With the render resolution at \u201CWindow size\u201D, a bigger picture (fullscreen, borderless) means more pixels to draw and more GPU time."},
     {L"画面的形状：16:9、16:10、21:9 宽屏，三种带鱼屏（64:27、43:18、12:5），4:3 原版，或「跟随显示器」。下方「窗口大小」的选项会跟着改变。\n"
      L"比 16:9 宽时游戏的 3D 视野左右变宽（上下不变），16:10 时左右略窄；HUD、文字、菜单、标题画面与片头视频保持 16:9 的比例："
      L"比 16:9 宽时放在中央、左右留黑边，16:10 时上下留黑边。比 16:9 宽的比例为实验性：商店、游戏结束等画面还没有逐一检查。\n"
@@ -374,8 +371,12 @@ const Pair kText[(int)Str::Count] = {
      L"The resolution of the shadow map behind the characters\u2019 shadows. Low = the Xbox\u2019s 128\u00D7128, with jagged shadow edges; medium (the default) and up are smooth, high and ultra only a little finer.\n\nPerformance: very small. Measured on integrated graphics: 10.1 / 9.3 / 9.6 ms a frame on average at low / medium / ultra, within measurement noise."},
     {L"让物体边缘的锯齿变平滑。\n\nFXAA（默认）：画面缩放到窗口之后按窗口大小做的一道柔化，几乎不耗性能。渲染画面达到窗口的 2 倍以上时，缩小本身就是超采样（每个屏幕像素取它覆盖的全部渲染像素的平均），FXAA 不再额外处理。\n\nMSAA 2×/4×/8×：多重采样，3D 画面的边缘在绘制时就每像素取多个采样，比 FXAA 清晰，不糊贴图。Direct3D 9 下显卡提供的最高就是 8×。和低渲染倍数（1×–2×）搭配效果最好；3× 以上的渲染本身已经超采样，再开 MSAA 差别很小、代价却随倍数变大。开 MSAA 时「填补模型接缝」不起作用。\n\n性能（集成显卡实测，第一章，帧时间中位数）：3× 渲染时关 6.1 毫秒、2× 5.7、4× 10.7、8× 23.8（游戏变慢）；1× 渲染时 8× 与关闭相同（4.65 毫秒）。",
      L"Smooths jagged edges.\n\nFXAA (the default): a filter at the window’s size after the picture is scaled to it, almost free. When the 3D picture is at least twice the window’s size, the scaling down is supersampling by itself (each window pixel is the average of every rendered pixel it covers) and FXAA is not applied.\n\nMSAA 2×/4×/8×: multisampling: the 3D picture’s edges are drawn with several samples a pixel, sharper than FXAA and without blurring textures. 8× is the most graphics cards offer under Direct3D 9. It suits a low render scale (1×–2×) best; from 3× the rendering is already supersampled, so MSAA adds little and costs more the higher it goes. Seam fill does nothing while MSAA is on.\n\nPerformance (integrated GPU, chapter 1, median frame time): at 3× render scale off 6.1 ms, 2× 5.7, 4× 10.7, 8× 23.8 (the game slows down); at 1×, 8× costs nothing (4.65 ms)."},
-    {L"只在「独占全屏」下起作用：等显示器刷新时才换画面，防止画面横向撕裂。窗口和无边框全屏的画面由 Windows 桌面合成显示，本来就不会撕裂，这时这一项不起作用。\n\n性能：独占全屏下实测几乎没有代价（第一关同一段路的游戏速度）：集显 60 Hz 屏幕 96.9%（关闭时 97.0%），集显 165 Hz 96.6%（关闭时 96.6%），独显 60 Hz 97.1%（关闭时 97.1%）。",
-     L"Works only in exclusive fullscreen: the picture changes only when the display refreshes, so it never tears horizontally. In a window or borderless fullscreen Windows' desktop compositor shows the picture and it never tears anyway; this setting does nothing there.\n\nPerformance: measured at almost no cost in exclusive fullscreen (game speed over the same stretch of chapter 1): integrated GPU at 60 Hz 96.9% (97.0% off), at 165 Hz 96.6% (96.6% off), dedicated GPU at 60 Hz 97.1% (97.1% off)."},
+    {L"只在「独占全屏」下起作用：等显示器刷新时才换画面，防止画面横向撕裂。窗口和无边框全屏的画面由 Windows 桌面合成显示，本来就不会撕裂，这时这一项不起作用。\n\n"
+     L"关闭时延迟最低，仍会撕裂；在 60 Hz 一类的屏幕上，撕裂线被放在刷新的间隙或画面最上、最下的边缘，画面中间基本看不到。"
+     L"「全屏时用 60 Hz」在独占全屏下、「低延迟呈现」都要打开这一项才起作用。\n\n性能：独占全屏下实测几乎没有代价（第一关同一段路的游戏速度）：集显 60 Hz 屏幕 96.9%（关闭时 97.0%），集显 165 Hz 96.6%（关闭时 96.6%），独显 60 Hz 97.1%（关闭时 97.1%）。",
+     L"Works only in exclusive fullscreen: the picture changes only when the display refreshes, so it never tears horizontally. In a window or borderless fullscreen Windows' desktop compositor shows the picture and it never tears anyway; this setting does nothing there.\n\n"
+     L"Off gives the least lag and still tears; on a 60 Hz-class screen the tear is put between refreshes or at the very top or bottom of the picture, hardly ever in the middle. "
+     L"\"60 Hz in fullscreen\" in exclusive fullscreen, and \"Low-latency present\", work only with this on.\n\nPerformance: measured at almost no cost in exclusive fullscreen (game speed over the same stretch of chapter 1): integrated GPU at 60 Hz 96.9% (97.0% off), at 165 Hz 96.6% (96.6% off), dedicated GPU at 60 Hz 97.1% (97.1% off)."},
     {L"把模型拼接处在高渲染倍数下露出的细小裂缝补起来（由周围的颜色填上）。在本游戏中实测作用很小：第 1 章一帧只改了约 415 万像素中的 72 个，放大也看不出差别。默认关闭；只有接缝明显时才开（MSAA 开启时无效）。\n\n渲染画面达到窗口的 3 倍以上时，一条裂缝缩小后最多只占屏幕像素的三分之一，会被平均掉，这一项自动不做。\n\n性能：影响很小。",
      L"Fills the hairline cracks that open where model pieces meet at high render scales (with the colour around them). In this game it does very little: one chapter-1 frame had 72 of about 4.1 million pixels changed, invisible even zoomed in. Off by default; turn it on only if cracks are visible (MSAA makes it do nothing).\n\nWhen the 3D picture is at least three times the window’s size, a crack is a third of a window pixel at most once scaled down and is averaged away; this step is then skipped.\n\nPerformance: very small."},
     {L"光晕、灯光、模糊这些特效原本画在 320×240、160×120 之类的小缓冲区里。默认（关）把它们和画面一起放大并平滑；打开则保持 Xbox 原来的大小，光晕更柔、颗粒更粗，更接近原版主机的样子。\n\n性能：影响很小，打开反而稍省。集成显卡实测平均帧时间 7.97 对 7.63 毫秒，差别在测量误差内。",
@@ -730,28 +731,52 @@ const Pair kText[(int)Str::Count] = {
      L"A shader compiled once is kept in the cache and never affects later play. Keep it off if missing pieces bother you more than a brief stutter."},
     {L"低延迟呈现（实验性）",
      L"Low-latency present"},
-    {L"独占全屏开垂直同步时画完立刻显示，延迟更低",
-     L"Exclusive fullscreen with V-Sync: frames shown as soon as drawn, lower lag"},
+    {L"画面早一次刷新显示，延迟更低；程序按屏幕实测自动开关",
+     L"A refresh sooner, less lag; on and off by what reaches the screen"},
     {L"实验性，默认关闭。\n\n"
-     L"游戏按主机的节奏每秒 60 帧：每帧开头读手柄，算好、画好，再等到下一个节拍才换下一帧。"
-     L"画好的帧通常也要等到节拍那一刻才送去显示。开启后，在独占全屏并打开垂直同步时，画完立刻送去显示，游戏本身的节奏完全不变，只是画面早一次刷新出来。\n\n"
-     L"从 2.3 起只在赶得上下一次刷新时才提前送：程序知道屏幕刷新的准确时刻，赶不上的帧照常等节拍，之后连续 120 帧都赶得上才再提前。"
-     L"实测（60 Hz 独占全屏）：从游戏读到手柄输入到画面送出约 16.6 ms → 1–5 ms，画面没有多出重复或丢失的帧。\n\n"
-     L"窗口和无边框全屏不提前：画面经过 Windows 桌面合成，赶不上的一帧会和下一帧挤进同一次刷新，一帧重复、一帧丢失"
-     L"（实测每分钟十几次），这正是以前有玩家觉得窗口下开了反而不顺的原因。独占全屏关掉垂直同步时也不提前：那时节拍会把撕裂线放到画面边缘，提前送出的帧会让撕裂线回到画面中间。屏幕刷新率不能跟随时（例如 G-SYNC / FreeSync 保持高刷），仍按以前的方式画完就送。\n\n"
-     L"它只改变画面送出的时刻，不改变游戏速度。",
+     L"游戏按主机的节奏每秒 60 帧：每帧开头读手柄，算好、画好，再等下一个节拍。画好的帧通常也要等到节拍那一刻才送去显示。"
+     L"开启后，画好的帧赶得上节拍前的那次刷新就先送出，早一次刷新出现；游戏本身的节奏和速度完全不变。\n\n"
+     L"程序从显卡的呈现统计知道每帧实际在哪次刷新上屏：自动学习要提前多少才赶得上（显卡越慢要越早）；赶不上的帧照常等节拍，"
+     L"回落得越频繁，要连续赶得上越久才再提前；提前的帧如果并没有更早上屏，就自动停用一段时间再试。\n\n"
+     L"各显示模式的边界（读手柄到画面上屏；集显 = Iris Xe 60 Hz 屏，RTX = RTX 3060 + G-SYNC）：\n"
+     L"• 窗口：提前的帧约 46 → 31 ms，代价很小（每分钟约 2 帧）；提前的比例随场景变（集显 150 秒实测：第一分钟 91%，第二分钟 37%）。建议开。\n"
+     L"• 窗口，屏幕保持 144 / 165 Hz：集显约 23 → 10–14 ms；RTX + G-SYNC 约 22 → 9 ms，但帧间隔没那么匀（±1 ms 内 78% → 68%）。\n"
+     L"• 独占全屏 + 垂直同步（固定刷新）：Windows 每次呈现独占全屏的方式可能不同，不开低延迟时约 30、44 或 61 ms（同一台电脑不同次运行都见过）。"
+     L"在慢的那几档，提前的帧约 44 → 30 ms；Windows 让独占全屏本来就快（约 30 ms）时、以及开着录屏 / 直播软件时，提前没有更早上屏，程序自动停用"
+     L"（集显、RTX 3060 上都常见，150 秒里常常只有第一分钟在提前）。可以开，但别指望总有收益。\n"
+     L"• 无边框全屏：集显上本来就是延迟最低的模式（约 30 ms，画面直接翻页，不经桌面合成），开启后赶上的帧约 14 ms，"
+     L"但每次从等节拍回到提前要丢一帧，每分钟约 5 次，敏感的人能看出偶尔一下小顿。在意流畅就关，在意最后一点延迟再开。\n"
+     L"• 开着 G-SYNC / FreeSync：独占全屏约 17 → 4–8 ms，无边框约 28 → 4–8 ms，帧间隔照样均匀（RTX 实测 ±1 ms 内 99.5% 以上）；"
+     L"关掉「全屏时用 60 Hz」保留高刷时约 17 → 4 ms。程序启动后约 40 秒才能认出屏幕跟着画面刷新，之前不提前。建议开。\n"
+     L"• 屏幕是 120 / 240 Hz：节拍后的第一次刷新只隔约 7 / 4 ms，作用很小或没有。\n\n"
+     L"不起作用：独占全屏关掉垂直同步（节拍把撕裂线放在画面边缘，提前送出会让它回到画面中间）；"
+     L"笔记本 Optimus 下用独显渲染、画面由集显输出时的窗口和无边框（拿不到呈现统计，漏帧无从得知）；Wine。",
      L"Experimental, off by default.\n\n"
      L"The game runs on the console's beat, 60 frames a second: each frame reads the pad at its start, is worked out and drawn, then waits for the next beat. "
-     L"A finished frame usually waits for that beat too before it goes to the screen. On, in exclusive fullscreen with V-Sync it goes out as soon as it is drawn: the game's own "
-     L"timing is exactly as before, only the picture comes out a refresh sooner.\n\n"
-     L"Since 2.3 a frame goes early only when it makes the next refresh: the program knows when the screen refreshes; a frame that would miss it waits for the beat "
-     L"as usual, and frames go early again after 120 in a row would have made it. Measured (60 Hz, exclusive fullscreen): from the game reading the pad to the "
-     L"picture going out, about 16.6 ms -> 1-5 ms, with no picture shown twice or lost.\n\n"
-     L"Windows and borderless fullscreen do not go early: Windows' desktop compositor shows the picture, and a frame that misses lands in the same refresh as the "
-     L"next one, one picture twice and one lost (a dozen times a minute measured), which is why some players found windowed play less smooth with it on. Where the "
-     L"screen's refresh cannot be followed (G-SYNC / FreeSync kept at a high refresh rate) frames still go out as soon as drawn. Exclusive fullscreen "
-     L"without V-Sync does not go early either: there the beat keeps the tear at the picture's edges, and an early frame would put it back in the middle.\n\n"
-     L"It only changes when a picture goes out, never the game's speed."},
+     L"A finished frame usually waits for that beat too before it goes out. On, a finished frame that makes the refresh before its beat goes out at once and "
+     L"shows a refresh sooner; the game's own timing and speed are exactly as before.\n\n"
+     L"From the graphics card's present statistics the program knows at which refresh each frame reached the screen: it learns how early a frame must be "
+     L"ready (the slower the card, the earlier); a frame that would miss waits for the beat as usual, and the more often frames fall back the longer they "
+     L"must make it before going early again; when early frames reach the screen no sooner, it stops for a while and tries again later.\n\n"
+     L"Each display mode's boundary (the pad read to the picture on the screen; iGPU = Iris Xe on a 60 Hz screen, RTX = RTX 3060 with G-SYNC):\n"
+     L"\u2022 Window: frames sent early about 46 -> 31 ms at little cost (about 2 pictures a minute); how many go early depends on the scene (iGPU, "
+     L"150 s: 91% in the first minute, 37% in the second). Worth turning on.\n"
+     L"\u2022 Window with the screen kept at 144 / 165 Hz: iGPU about 23 -> 10-14 ms; RTX with G-SYNC about 22 -> 9 ms, but the frames come less "
+     L"evenly (within +-1 ms 78% -> 68%).\n"
+     L"\u2022 Exclusive fullscreen with V-Sync (a fixed refresh): Windows may present exclusive fullscreen differently from one run to the next, about "
+     L"30, 44 or 61 ms with it off (all seen on one PC). In the slow ones, frames sent early about 44 -> 30 ms; when Windows makes exclusive fullscreen "
+     L"fast anyway (about 30 ms), and with recording / streaming software running, early frames reach the screen no sooner and the program stops it "
+     L"(common on the iGPU and the RTX 3060: in 150 s often only the first minute went early). Fine to turn on, but do not count on a gain.\n"
+     L"\u2022 Borderless fullscreen: on the iGPU already the mode with the least lag (about 30 ms: its frames flip straight to the screen, not through "
+     L"the desktop compositor); on, frames that make it take about 14 ms, but each return from waiting to early drops a picture, about 5 a minute: "
+     L"sensitive eyes may see a brief hitch now and then. Keep it off for smoothness; on only for the last bit of lag.\n"
+     L"\u2022 G-SYNC / FreeSync on: exclusive about 17 -> 4-8 ms, borderless about 28 -> 4-8 ms, the frames as even (RTX: over 99.5% within +-1 ms); "
+     L"with \"60 Hz in fullscreen\" off (the high refresh kept) about 17 -> 4 ms. The program needs about 40 s after the start to tell that the "
+     L"screen refreshes as frames come, and sends nothing early before. Worth turning on.\n"
+     L"\u2022 A 120 / 240 Hz screen: the first refresh after the beat is only about 7 / 4 ms after it: little or no effect.\n\n"
+     L"No effect: exclusive fullscreen without V-Sync (the beat keeps the tear at the picture's edges; an early frame would put it back in the middle); "
+     L"a window or borderless on a laptop rendering on the dedicated GPU while the integrated one drives the panel (Optimus: no statistics, a missed "
+     L"frame would go unseen); Wine."},
     {L"全屏时用 60 Hz",
      L"60 Hz in fullscreen"},
     {L"144/165 Hz 屏全屏时切到 60 Hz，每帧一次刷新",
@@ -761,10 +786,11 @@ const Pair kText[(int)Str::Count] = {
      L"也就是 18 ms 和 12 ms 来回变，画面一顿一顿的。开启后进入全屏时把屏幕换成同分辨率的 60 Hz（屏幕要支持），每帧显示一次。"
      L"无边框最小化或回到窗口时换回原来的刷新率，再显示时又换成 60 Hz；游戏退出时也会换回。\n\n"
      L"60、120、240 Hz 的屏幕不用切换：从 2.3 起游戏时钟对齐这类屏幕的刷新（每 1、2、4 次刷新一帧），每帧显示的刷新次数相同，"
-     L"不再有以前那种大约每 17 秒多显示一帧的情况。开了 G-SYNC / FreeSync 时屏幕跟着画面刷新，游戏时钟保持固定的 59.94 Hz。\n\n"
+     L"不再有以前那种大约每 17 秒多显示一帧的情况。\n\n"
      L"代价：进出全屏（包括独占全屏的 Alt+Tab、无边框的最小化）要切换显示模式，会多黑约 1.5 秒；无边框时 Alt+Tab 到别的程序，桌面也是 60 Hz；"
      L"画面要等 60 Hz 的刷新才显示，比 165 Hz 时稍晚几毫秒。\n\n"
-     L"关闭则沿用桌面的刷新率（以前的方式）。",
+     L"关闭则沿用桌面的刷新率。开着 G-SYNC / FreeSync 时屏幕跟着画面刷新，程序把每帧送出的时刻对齐到节拍后的同一位置（多约 5 ms 延迟），"
+     L"比固定高刷均匀，但最均匀的仍是切到 60 Hz。",
      L"On by default. It applies to borderless fullscreen, and to exclusive fullscreen with V-Sync on; a window is not affected (a window "
      L"cannot change the screen's refresh rate for itself).\n\n"
      L"The game makes 60 frames a second. On a screen 60 does not divide, such as 144 or 165 Hz, V-Sync can only line them up with the "
@@ -772,12 +798,12 @@ const Pair kText[(int)Str::Count] = {
      L"judders. On, entering fullscreen switches the screen to 60 Hz at the same size (if the screen has it): each frame is shown once. "
      L"Borderless switches back when minimised or back in a window, and to 60 Hz again when shown; the game's exit switches back too.\n\n"
      L"60, 120 and 240 Hz screens are not switched: since 2.3 the game's clock lines up with their refreshes (a frame every 1, 2 or 4), "
-     L"every frame stays for the same number of refreshes, and the old extra refresh about every 17 s is gone. With G-SYNC / FreeSync the "
-     L"screen refreshes with the picture and the game's clock stays at a fixed 59.94 Hz.\n\n"
+     L"every frame stays for the same number of refreshes, and the old extra refresh about every 17 s is gone.\n\n"
      L"Costs: entering or leaving fullscreen (Alt+Tab in exclusive, minimising in borderless) changes the display mode, about 1.5 s more "
      L"of black screen; Alt+Tab away from borderless leaves the desktop at 60 Hz; "
      L"a picture waits for a 60 Hz refresh, a few ms later than at 165 Hz.\n\n"
-     L"Off keeps the desktop's refresh rate (the old way)."},
+     L"Off keeps the desktop's refresh rate. With G-SYNC / FreeSync the screen then refreshes with the picture, and the program sends "
+     L"every frame out at the same time after its beat (about 5 ms more lag): more even than a fixed high refresh, though 60 Hz is the most even."},
     {L"屏幕白光",
      L"Screen flashes"},
     {L"跳墙斩、技能、捡道具时的整屏白光；关闭后不再晃眼",

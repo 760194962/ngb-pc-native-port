@@ -1,6 +1,6 @@
 # Smoothness Settings Guide
 
-Applies from 2.3.0. What the picture looks like on each kind of monitor and display mode, and how to set things up.
+Applies from 2.3.1 (2.3.0's in the version history). What the picture looks like on each kind of monitor and display mode, and how to set things up.
 
 ## In short
 
@@ -10,15 +10,19 @@ Applies from 2.3.0. What the picture looks like on each kind of monitor and disp
 - **60 Hz-class screens: a window, borderless and exclusive fullscreen are all even**, each frame shown exactly once. The old extra
   refresh about every 17 s in exclusive fullscreen is gone.
 - **144 / 165 Hz screens: borderless and exclusive fullscreen switch the screen to 60 Hz by default**, each frame shown once as well.
+- **Latency** (the pad read to the picture on the screen): on a fixed-refresh screen **borderless has the least** (since 2.3.1, when the graphics
+  card drives that screen its frames flip straight to it, not through the desktop compositor): iGPU at 60 Hz borderless about 30 ms, exclusive
+  fullscreen about 30-61 ms (it may differ from run to run, as Windows presents it), a window about 46 ms. With G-SYNC / FreeSync **exclusive fullscreen has the least**: RTX 3060 about
+  17 ms (the screen refreshes as frames come), borderless about 28 ms. No mode shows extra pictures twice or loses any.
 
 ## Quick choice
 
-| Monitor | Display mode | V-Sync | 60 Hz in fullscreen | Steady game speed | Low-latency present |
-|---|---|---|---|---|---|
-| 60 Hz | Any | Exclusive: on or off (see below) | No effect | Off | For less lag: on, in exclusive fullscreen with V-Sync |
-| 120 / 240 Hz | Any | Exclusive: on | No effect | Off | No effect |
-| 144 / 165 Hz | Borderless or exclusive | Exclusive: on | On (default) | Off | Off |
-| G-SYNC / FreeSync on | Borderless or exclusive, defaults | On or off | On (default, the most even); off to keep the high refresh | Off | Off |
+| Monitor | Display mode | V-Sync | 60 Hz in fullscreen | Low-latency present |
+|---|---|---|---|---|
+| 60 Hz | Borderless (least lag); any | Exclusive: on or off (see below) | No effect | On in a window or exclusive; borderless: off for smoothness (see below) |
+| 120 / 240 Hz | Any | Exclusive: on | No effect | Little or no effect |
+| 144 / 165 Hz | Borderless or exclusive | Exclusive: on | On (default) | On in a window or exclusive; borderless: off for smoothness (see below) |
+| G-SYNC / FreeSync on | Borderless or exclusive, defaults | On or off | On (default, the most even); off to keep the high refresh | On in a window or exclusive; borderless: off for smoothness (see below) |
 
 "No effect" means the setting does nothing in that case.
 
@@ -55,23 +59,52 @@ Applies from 2.3.0. What the picture looks like on each kind of monitor and disp
 
 ## What each setting does
 
-- **Display mode**: window, borderless fullscreen, exclusive fullscreen.
+- **Display mode**: window, borderless fullscreen, exclusive fullscreen. Since 2.3.1, when the graphics card drives that screen, a window and
+  borderless present by flip (FLIPEX): borderless frames flip straight to the screen (independent flip), the least lag; a window still goes through
+  the desktop compositor. On a laptop rendering on the dedicated GPU while the integrated one drives the panel (Optimus), and under Wine, they copy as
+  before. The log's `[present]` lines say every minute what reached the screen.
+  On a laptop in hybrid mode rendering on the dedicated GPU, a window may hitch once or twice a second: the picture is copied to the
+  integrated GPU and composed there. At 60 Hz, 226 pictures were shown twice in 75 s (borderless 30, exclusive 13; the integrated GPU's own
+  window 4), while the game's own frame times matched the integrated GPU's: the copy across GPUs. Use borderless or exclusive fullscreen,
+  or the laptop's dedicated-GPU-only mode.
 - **V-Sync**: exclusive fullscreen only. On: no tearing. Off: on a 60 Hz-class screen the tear is put at the picture's edges; the
   lowest lag. A window and borderless never tear.
 - **60 Hz in fullscreen** (was "60 Hz with V-Sync"; still `exclusive_60hz` in `black.ini`): on a 144 / 165 Hz-class screen, borderless
   and exclusive fullscreen (with V-Sync on) switch to 60 Hz. A 60 / 120 / 240 Hz screen is not switched. It never changes the game's speed.
-- **Steady game speed** (Play page): a fixed 59.94 Hz game clock that never lines up with the screen, in any mode. Keep it off unless
-  the game's speed seems unsteady.
-- **Low-latency present** (experimental): in exclusive fullscreen with V-Sync a finished frame goes out at once when it makes the next refresh,
-  pad to picture going out about 16.6 ms -> 1-5 ms, with no picture shown twice or lost. A window and borderless do not go early
-  (through the desktop compositor one picture would show twice and one never), nor does exclusive fullscreen without V-Sync (it would put
-  the tear back in the middle). It never changes the game's speed.
+- **Fixed game clock** (`black.ini` only: `timer_vblank = 1`; on the launcher's Play page from 2.2.37.3 to 2.3.0.2, first called
+  "Steady game speed"): the console's fixed 59.94 Hz clock, never lined up with the screen in any mode (on a 60 Hz screen a frame shows
+  twice about every 17 s). Since 2.3 the clock never waits on the screen and falls back to a fixed 59.94 Hz by itself where it cannot line
+  up (G-SYNC / FreeSync, no readable refresh times, a 75 Hz-class rate), so 2.3.1 took the switch off the launcher; the first start of the
+  launcher after the update turns it back off where it was on (once). Set it by hand only to rule the lining-up out when something looks wrong.
+- **Low-latency present** (experimental): a finished frame that makes the refresh before its beat goes out at once and reaches the screen a refresh
+  sooner; the game's speed is unchanged. From the graphics card's present statistics the program knows at which refresh each frame reached the
+  screen: it learns how early a frame must be ready; a frame that would miss waits for the beat as usual, and the more often frames fall back the
+  longer they must make it before going early again; when early frames reach the screen no sooner, it stops for a while and tries again later.
+  Each display mode's boundary (the pad read to the picture on the screen; iGPU = Iris Xe on a 60 Hz screen, RTX = RTX 3060 with G-SYNC):
+  - Window: frames sent early about 46 -> 31 ms at little cost (about 2 pictures a minute); how many go early depends on the scene (iGPU, 150 s:
+    91% in the first minute, 37% in the second). Worth turning on.
+  - Window with the screen kept at 144 / 165 Hz: iGPU about 23 -> 10-14 ms; RTX with G-SYNC about 22 -> 9 ms, but the frames come less evenly
+    (within +-1 ms 78% -> 68%).
+  - Exclusive fullscreen with V-Sync (a fixed refresh): Windows may present exclusive fullscreen differently from one run to the next, about 30,
+    44 or 61 ms with it off (all seen on one PC). In the slow ones, frames sent early about 44 -> 30 ms; when Windows makes exclusive fullscreen
+    fast anyway (about 30 ms), and with recording / streaming software running, early frames reach the screen no sooner and the program stops it
+    (common on the iGPU and the RTX 3060: in 150 s often only the first minute went early). Fine to turn on, but do not count on a gain.
+  - Borderless: on the iGPU already the mode with the least lag (about 30 ms); on, frames that make it take about 14 ms, but each return from
+    waiting to early drops a picture, about 5 a minute: sensitive eyes may see a brief hitch now and then. Keep it off for smoothness; on only for
+    the last bit of lag.
+  - G-SYNC / FreeSync on: exclusive about 17 -> 4-8 ms, borderless about 28 -> 4-8 ms, the frames as even (RTX: over 99.5% within +-1 ms); with
+    "60 Hz in fullscreen" off (the high refresh kept) about 17 -> 4 ms. The program needs about 40 s after the start to tell that the screen
+    refreshes as frames come, and sends nothing early before. Worth turning on.
+  - A 120 / 240 Hz screen: the first refresh after the beat is only about 7 / 4 ms after it: little or no effect.
+  - No effect: exclusive fullscreen without V-Sync (it would put the tear back in the middle); a window or borderless on Optimus' dedicated GPU,
+    and Wine (no statistics: a missed frame would go unseen).
+  2.3.0's early frames in exclusive fullscreen never reached the screen sooner once one frame had missed (they queued behind the one before); fixed
+  in 2.3.1.
 - **Alt+Enter**: window -> borderless -> window -> exclusive fullscreen -> window ..., the mode shown at the picture's bottom right;
   the last mode is kept on exit.
 
 ## Where the settings are
 
-- Launcher Play page: Steady game speed (saved at once).
 - Launcher Display page: display mode.
 - Launcher Graphics page: V-Sync, 60 Hz in fullscreen, Low-latency present (press Save).
 

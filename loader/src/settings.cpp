@@ -99,7 +99,7 @@ bool apply_line(const char *line, bool from_cli)
         else if (k == "move_flash") g_cfg.move_flash = v != 0; // d3d/draw.cpp skip_move_flash
         else if (k == "shadowsoft") g_cfg.shadow_pcf = v != 0 ? 1 : 0; // soft shadow edges (d3d/nv2a_psh.cpp; 1: over the host map, 2.2.18)
         else if (k == "vsync") g_cfg.vsync = v != 0;
-        else if (k == "timer_vblank") g_cfg.timer_vblank = v != 0; // the launcher's fixed 60 Hz game clock
+        else if (k == "timer_vblank") g_cfg.timer_vblank = v != 0; // the launcher's fixed game clock (59.94 Hz)
         else if (k == "perfhud") g_cfg.perfhud = v != 0;
         else if (k == "multicore") g_cfg.multicore = v != 0; // the launcher's CPU cores: automatic (experimental)
         else if (k == "msaa") g_cfg.msaa = std::clamp(atoi(val), 0, 16); // MSAA samples (0 off)

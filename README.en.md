@@ -70,12 +70,12 @@ The game's speed is right with any setting: on a 60 / 120 / 240 Hz-class screen 
 refreshes (at most 0.4% from 59.94 Hz), at other refresh rates it is a fixed 59.94 Hz, and it never waits for the screen. The
 settings below only change how evenly frames are shown and whether the picture tears.
 
-| Monitor | Display mode | V-Sync | 60 Hz in fullscreen | Steady game speed | Low-latency present |
-|---|---|---|---|---|---|
-| 60 Hz | Any | Exclusive: on or off | No effect | Off | For less lag: on, in exclusive fullscreen with V-Sync |
-| 120 / 240 Hz | Any | Exclusive: on | No effect | Off | No effect |
-| 144 / 165 Hz | Borderless or exclusive | Exclusive: on | On (default) | Off | Off |
-| G-SYNC / FreeSync on | Borderless or exclusive, defaults | On or off | On (default, the most even); off to keep the high refresh | Off | Off |
+| Monitor | Display mode | V-Sync | 60 Hz in fullscreen | Low-latency present |
+|---|---|---|---|---|
+| 60 Hz | Borderless (least lag); any | Exclusive: on or off | No effect | On in a window or exclusive; borderless: off for smoothness (see below) |
+| 120 / 240 Hz | Any | Exclusive: on | No effect | Little or no effect |
+| 144 / 165 Hz | Borderless or exclusive | Exclusive: on | On (default) | On in a window or exclusive; borderless: off for smoothness (see below) |
+| G-SYNC / FreeSync on | Borderless or exclusive, defaults | On or off | On (default, the most even); off to keep the high refresh | On in a window or exclusive; borderless: off for smoothness (see below) |
 
 A window on a 144 / 165 Hz screen still shows each frame for 3 and then 2 refreshes (a window cannot change the screen's refresh
 rate by itself); set Windows' refresh rate to 60 Hz for an even window. Details in `Smoothness-Settings-EN.md` in the package.
@@ -307,6 +307,29 @@ its textures were uploaded; its GPU timestamps show when the driver handed the G
 `args = --vsh-record "<game folder>\vsh_record.bin" --hitch-detail`, play, then give the author `cache\shaders\`,
 `cache\draw_states.bin`, `cache\texture_pool.txt`, `cache\cpu_textures.bin`, `vsh_record.bin` and `logs\black.log` -- **before
 updating to a new version**: a new version drops the draw states learned locally.
+
+### 2.3.1: windows and borderless present by flip, low latency judged by the screen, no old picture on Alt+Enter
+
+- **Windows and borderless present by flip (FLIPEX)**: when the graphics card drives that screen, borderless frames flip straight to it,
+  not through the desktop compositor: about 30 ms from the pad read to the screen on integrated graphics at 60 Hz, the least of all
+  modes (a window about 46 ms, exclusive fullscreen about 30-61 ms, it may differ from run to run). A laptop in hybrid mode rendering
+  on the dedicated GPU (the integrated one drives the panel) and Wine keep the old copy.
+- **Low-latency present judged by the screen**: from the card's present statistics the program knows at which refresh each frame reached
+  the screen and learns how early a frame must be ready; when early frames reach the screen no sooner it stops for a while and tries
+  again. Worth it in a window and in exclusive fullscreen; borderless is the fastest anyway, and with it on it drops a frame about 5 times
+  a minute when it falls back to the beat: off if smoothness matters more. Works with G-SYNC / FreeSync too: exclusive fullscreen on an
+  RTX 3060 about 17 -> 4-8 ms, over 99.5% of frame gaps within 1 ms. Still off by default.
+- **No old picture when Alt+Enter leaves exclusive fullscreen**: on a hybrid laptop's dedicated GPU, the moment the window came back and
+  again when the mode change ended, the screen showed a picture about 5 s old; now a black frame goes before and after the switch.
+  One frame per switch, nothing otherwise.
+- **The Fixed game clock switch is off the launcher's Play page**: since 2.3 the clock never waits on the screen and falls back to a fixed
+  59.94 Hz by itself where it cannot line up, so the switch only made a 60 Hz screen repeat a frame about every 17 s. The first start of
+  the launcher after the update turns it back off where it was on (once); `timer_vblank = 1` in `black.ini` still works, to rule the
+  lining-up out by hand.
+- **Texts**: the launcher's display mode, low-latency present and other help say per display mode what you gain, what it costs and what to
+  choose. On a hybrid laptop's dedicated GPU a window may hitch once or twice a second (the picture copied across GPUs: 226 pictures shown
+  twice in 75 s, borderless 30, exclusive 13): use borderless or exclusive fullscreen, or the laptop's dedicated-GPU-only mode.
+- Performance: unchanged (Iris Xe, the attract demo with an empty cache, 2.3.0.2 and 2.3.1 alternated, 2 runs each: game speed 93.70% against 93.70%, average frame time 7.53 against 7.21 ms, no hitches in either).
 
 ### 2.3.0.2: low-latency present boundary fix
 
@@ -957,7 +980,7 @@ There is no separate Linux build: the Windows one runs in Wine or Proton.
 | Setup | State |
 |---|---|
 | Standard Wine 10.0 (WineHQ's own packages, Ubuntu 24.04; the author, 2026-11-18, 2.2.36.2 / 2.2.36.3) | Start, the opening movie, the title, the main menu and leaving from the main menu all fine, with no error. Through Wine's own Direct3D translation (wined3d), rendered in software under WSL, so speed was not measured |
-| Batocera (Wine 10, AMD A8-7500 / GT640; one player, 2.2.36.x) | Plays. 2.2.36.2 fixed "not enough free blocks" at every start and the launcher's boxes; **some CG movies stand still with only the subtitles moving - under investigation** (the opening movie plays fine in standard Wine 10) |
+| Batocera v44 (wine-proton; Celeron 1037U + GT730, AMD A8-7500; one player, 2.2.36.x and every version since, 2026-11-30) | The player reports the game fully working: no texture errors, no hangs. An `autorun.cmd` with `CMD="Ninja Gaiden Black.exe"` goes straight into the game (below). The 1037U's HD4000 integrated graphics with `window = 400x300` in `black.ini` runs at 55 fps or more, playable. Earlier, 2.2.36.2 fixed "not enough free blocks" at every start and the launcher's boxes; some CG movies standing still were reported then and not mentioned in this report |
 | Steam Deck, Proton 11.0-2 (a player, 1.1.x) | Ran; two differences between Proton and Windows were fixed then (1.1.3 a "dirty disc" message at start, 1.1.4 a crash after the warning screen); no Deck report on later versions yet |
 
 **Steam Deck**:
@@ -977,7 +1000,10 @@ There is no separate Linux build: the Windows one runs in Wine or Proton.
    Without them the game shows what failed and what to install, and exits (from 2.2.36.3).
 2. Run the launcher: `wine "Ninja Gaiden Black&2004 PC Launcher.exe"`, install the game, set things up and play; or run
    `wine "Ninja Gaiden Black.exe"` (Black) or `wine "Ninja Gaiden.exe"` (2004) directly. With Steam, Proton as in steps 2-4 for the Deck works too.
-3. Batocera and similar systems: try another Wine runner, or switch DXVK on or off. DXVK turns Direct3D 9 into Vulkan and is usually
+3. Batocera: put the whole folder in `roms/windows` with a name ending in `.pc`, and an `autorun.cmd` in it with the line
+   `CMD="Ninja Gaiden Black.exe"`: it goes straight into the game (install the game and set it up in the launcher first). A player
+   uses wine-proton. On an old machine (like a Celeron 1037U's HD4000 integrated graphics) a small `window` in `black.ini`, such as
+   `400x300`, ran at 55 fps or more for that player. Batocera and similar systems: also try another Wine runner, or switch DXVK on or off. DXVK turns Direct3D 9 into Vulkan and is usually
    faster than Wine's own translation (not measured by the author); outside Batocera, `winetricks dxvk`.
 
 **Good to know on Linux**:

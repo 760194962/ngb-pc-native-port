@@ -196,8 +196,6 @@ enum class Str {
     CpuSingle,
     CpuAuto,
     CpuNote,
-    FixedClock,
-    FixedClockNote,
     ClearCacheButton,
     ClearCacheNote,
     ClearCacheConfirm,
@@ -433,10 +431,10 @@ enum class Str {
     CompileBudget, // Graphics: the compile budget (black.ini compile_budget), experimental
     CompileBudgetNote,
     HelpCompileBudget,
-    PresentEarly, // Graphics: low-latency present (black.ini present_early), on by default
+    PresentEarly, // Graphics: low-latency present (black.ini low_latency_present), off by default
     PresentEarlyNote,
     HelpPresentEarly,
-    Exclusive60, // Graphics: exclusive fullscreen with V-Sync at 60 Hz on a high-refresh screen (black.ini exclusive_60hz)
+    Exclusive60, // Graphics: borderless, and exclusive fullscreen with V-Sync, at 60 Hz on a 144 / 165 Hz-class screen (black.ini exclusive_60hz)
     Exclusive60Note,
     HelpExclusive60,
     MoveFlash, // Graphics: the full-screen glow of the wall run's slash and some techniques (black.ini move_flash)

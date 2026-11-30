@@ -15,6 +15,7 @@
 #include "d3d/ffp_vs.h"
 #include "d3d/drawwarm.h"
 #include "d3d/frame_clock.h"
+#include "d3d/present_stats.h"
 #include "d3d/nv2a_psh.h"
 #include "d3d/perfhud.h"
 #include "d3d/pshader.h"
@@ -2508,8 +2509,9 @@ void swap_callback_after_swap()
 // windowed. Those measurements were of the game's pacing and of the Present calls, not of what the desktop showed: a frame
 // presented as soon as it is drawn has until the compositor's deadline before the next vblank, not a whole frame, so a
 // heavy frame can miss it (the last picture shown twice) and the next one land with it (one never shown). Measured in 2.3
-// (frames read off the screen): so it is; frame_clock::present_before_tick now lets a frame go early only in exclusive
-// fullscreen with vsync, and only when it makes the next refresh.
+// (frames read off the screen): so it is; frame_clock::present_before_tick decides which frames go early (frame_clock.h:
+// only through a queue of flips -- exclusive fullscreen with vsync, a window by flip -- and judged by what reached the
+// screen, present_stats.cpp).
 // Not in the first kEarlyAfter frames: at the boot, around frame 30 (the title loading its files, a black screen), a frame
 // with it now and then took 50-56 ms, its render thread waiting in the driver (12 ms of CPU): 6 of 31 starts against 0
 // of 30 without it (Iris Xe, no recorder; with the recorder from frame 1 neither showed it, 0 of 24). Nobody plays there.
@@ -2565,7 +2567,9 @@ uint32_t __stdcall D3DDevice_Swap(uint32_t Flags)
     compile_later_report(); // the shaders compiled on the thread and the draws left out meanwhile (shader_cache.cpp)
     pb_flush();
     perf::swap_begin();
-    const bool early = g_cfg.present_early && g_frame_count.load() >= kEarlyAfter && frame_clock::present_before_tick(qpc_now());
+    const frame_clock::Early decision = g_cfg.present_early && g_frame_count.load() >= kEarlyAfter ? frame_clock::present_before_tick(qpc_now())
+                                                                                                  : frame_clock::Early::Wait;
+    const bool early = decision != frame_clock::Early::Wait;
     auto pace = [early] {
         perf::DetScope ds(perf::kDetPace);
         if (perf::g_detail && !early) gpu_frame_marks(g_frame_count.load(), 2);
@@ -2621,10 +2625,16 @@ uint32_t __stdcall D3DDevice_Swap(uint32_t Flags)
     // The game itself often waits for the vblank, then draws its frame and presents at once (0.3-4 ms after the tick),
     // so the time to the Present follows its work; moving the port's last passes before the wait changed nothing (tried,
     // measured, taken back, 2026-11-26). With a variable refresh rate the Present waits for a fixed time after the tick.
-    frame_clock::before_present(g_vblank_qpc.load(), !early);
-    {
-        perf::DetScope ds(perf::kDetPresent);
-        presented = host3d::present();
+    const int64_t tick = g_vblank_qpc.load();
+    if (decision == frame_clock::Early::Drop) { // low-latency present back on its schedule: this frame is not shown
+        presented = D3D_OK;
+    } else {
+        frame_clock::before_present(tick, early);
+        {
+            perf::DetScope ds(perf::kDetPresent);
+            presented = host3d::present();
+        }
+        present_stats::after_present(qpc_now(), tick, early); // what reached the screen (flip chains)
     }
     perfhud::input_presented();
     if (perf::g_detail) lat_note(qpc_now());
