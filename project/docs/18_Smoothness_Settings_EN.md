@@ -17,12 +17,12 @@ Applies from 2.3.1 (2.3.0's in the version history). What the picture looks like
 
 ## Quick choice
 
-| Monitor | Display mode | V-Sync | 60 Hz in fullscreen | Fixed game clock | Low-latency present |
-|---|---|---|---|---|---|
-| 60 Hz | Borderless (least lag); any | Exclusive: on or off (see below) | No effect | Off | On in a window or exclusive; borderless: off for smoothness (see below) |
-| 120 / 240 Hz | Any | Exclusive: on | No effect | Off | Little or no effect |
-| 144 / 165 Hz | Borderless or exclusive | Exclusive: on | On (default) | Off | On in a window or exclusive; borderless: off for smoothness (see below) |
-| G-SYNC / FreeSync on | Borderless or exclusive, defaults | On or off | On (default, the most even); off to keep the high refresh | Off | On in a window or exclusive; borderless: off for smoothness (see below) |
+| Monitor | Display mode | V-Sync | 60 Hz in fullscreen | Low-latency present |
+|---|---|---|---|---|
+| 60 Hz | Borderless (least lag); any | Exclusive: on or off (see below) | No effect | On in a window or exclusive; borderless: off for smoothness (see below) |
+| 120 / 240 Hz | Any | Exclusive: on | No effect | Little or no effect |
+| 144 / 165 Hz | Borderless or exclusive | Exclusive: on | On (default) | On in a window or exclusive; borderless: off for smoothness (see below) |
+| G-SYNC / FreeSync on | Borderless or exclusive, defaults | On or off | On (default, the most even); off to keep the high refresh | On in a window or exclusive; borderless: off for smoothness (see below) |
 
 "No effect" means the setting does nothing in that case.
 
@@ -63,14 +63,19 @@ Applies from 2.3.1 (2.3.0's in the version history). What the picture looks like
   borderless present by flip (FLIPEX): borderless frames flip straight to the screen (independent flip), the least lag; a window still goes through
   the desktop compositor. On a laptop rendering on the dedicated GPU while the integrated one drives the panel (Optimus), and under Wine, they copy as
   before. The log's `[present]` lines say every minute what reached the screen.
+  On a laptop in hybrid mode rendering on the dedicated GPU, a window may hitch once or twice a second: the picture is copied to the
+  integrated GPU and composed there. At 60 Hz, 226 pictures were shown twice in 75 s (borderless 30, exclusive 13; the integrated GPU's own
+  window 4), while the game's own frame times matched the integrated GPU's: the copy across GPUs. Use borderless or exclusive fullscreen,
+  or the laptop's dedicated-GPU-only mode.
 - **V-Sync**: exclusive fullscreen only. On: no tearing. Off: on a 60 Hz-class screen the tear is put at the picture's edges; the
   lowest lag. A window and borderless never tear.
 - **60 Hz in fullscreen** (was "60 Hz with V-Sync"; still `exclusive_60hz` in `black.ini`): on a 144 / 165 Hz-class screen, borderless
   and exclusive fullscreen (with V-Sync on) switch to 60 Hz. A 60 / 120 / 240 Hz screen is not switched. It never changes the game's speed.
-- **Fixed game clock** (Play page; "Steady game speed" up to 2.3.0.2, `timer_vblank` in `black.ini`): the console's fixed 59.94 Hz
-  clock, never lined up with the screen in any mode (on a 60 Hz screen a frame shows twice about every 17 s). Since 2.3 the clock never
-  waits on the screen and the game's speed is steady anyway; keep it off, and turn it on only to rule the lining-up out when something
-  looks wrong.
+- **Fixed game clock** (`black.ini` only: `timer_vblank = 1`; on the launcher's Play page from 2.2.37.3 to 2.3.0.2, first called
+  "Steady game speed"): the console's fixed 59.94 Hz clock, never lined up with the screen in any mode (on a 60 Hz screen a frame shows
+  twice about every 17 s). Since 2.3 the clock never waits on the screen and falls back to a fixed 59.94 Hz by itself where it cannot line
+  up (G-SYNC / FreeSync, no readable refresh times, a 75 Hz-class rate), so 2.3.1 took the switch off the launcher; the first start of the
+  launcher after the update turns it back off where it was on (once). Set it by hand only to rule the lining-up out when something looks wrong.
 - **Low-latency present** (experimental): a finished frame that makes the refresh before its beat goes out at once and reaches the screen a refresh
   sooner; the game's speed is unchanged. From the graphics card's present statistics the program knows at which refresh each frame reached the
   screen: it learns how early a frame must be ready; a frame that would miss waits for the beat as usual, and the more often frames fall back the
@@ -100,7 +105,6 @@ Applies from 2.3.1 (2.3.0's in the version history). What the picture looks like
 
 ## Where the settings are
 
-- Launcher Play page: Fixed game clock (saved at once).
 - Launcher Display page: display mode.
 - Launcher Graphics page: V-Sync, 60 Hz in fullscreen, Low-latency present (press Save).
 
