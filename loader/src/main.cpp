@@ -402,6 +402,7 @@ bool parse_args()
         else if (a == L"--frame-marker") g_cfg.frame_marker = true;
         else if (a == L"--tear-trace") g_cfg.tear_trace = true;
         else if (a == L"--copy-present") g_cfg.copy_present = true;
+        else if (a == L"--frame-delay") g_cfg.frame_delay = true;
         else if (a == L"--no-scanline") g_cfg.no_scanline = true;
         else if (a == L"--tick-phase") {
             std::wstring v;

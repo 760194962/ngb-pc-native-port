@@ -2629,7 +2629,7 @@ uint32_t __stdcall D3DDevice_Swap(uint32_t Flags)
     if (decision == frame_clock::Early::Drop) { // low-latency present back on its schedule: this frame is not shown
         presented = D3D_OK;
     } else {
-        frame_clock::before_present(tick);
+        frame_clock::before_present(tick, early);
         {
             perf::DetScope ds(perf::kDetPresent);
             presented = host3d::present();

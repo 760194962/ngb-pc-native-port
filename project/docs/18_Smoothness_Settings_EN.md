@@ -12,7 +12,7 @@ Applies from 2.3.1 (2.3.0's in the version history). What the picture looks like
 - **144 / 165 Hz screens: borderless and exclusive fullscreen switch the screen to 60 Hz by default**, each frame shown once as well.
 - **Latency** (the pad read to the picture on the screen): on a fixed-refresh screen **borderless has the least** (since 2.3.1, when the graphics
   card drives that screen its frames flip straight to it, not through the desktop compositor): iGPU at 60 Hz borderless about 30 ms, exclusive
-  fullscreen about 44 ms (29 in some runs), a window about 46 ms. With G-SYNC / FreeSync **exclusive fullscreen has the least**: RTX 3060 about
+  fullscreen about 30-61 ms (it may differ from run to run, as Windows presents it), a window about 46 ms. With G-SYNC / FreeSync **exclusive fullscreen has the least**: RTX 3060 about
   17 ms (the screen refreshes as frames come), borderless about 28 ms. No mode shows extra pictures twice or loses any.
 
 ## Quick choice
@@ -79,13 +79,15 @@ Applies from 2.3.1 (2.3.0's in the version history). What the picture looks like
   - Window: iGPU about 46 -> 31 ms at little cost (about 2 pictures a minute). Worth turning on.
   - Window with the screen kept at 144 / 165 Hz: iGPU about 23 -> 10-14 ms; RTX with G-SYNC about 22 -> 9 ms, but the frames come less evenly
     (within +-1 ms 78% -> 68%).
-  - Exclusive fullscreen with V-Sync: iGPU mostly about 44 -> 30 ms. With G-SYNC exclusive fullscreen takes only about 17 ms anyway (the screen
-    refreshes as frames come); when it is fast already, and with recording / streaming software running, going early does not help and the program
-    stops it. Fine to turn on.
+  - Exclusive fullscreen with V-Sync (a fixed refresh): Windows may present exclusive fullscreen differently from one run to the next, about 30,
+    44 or 61 ms with it off (all seen on one PC). On the iGPU it mostly gives about 44 -> 30 ms; on an RTX 3060 driving the screen directly early
+    frames mostly reached the screen no sooner, as with recording / streaming software running: there the program stops it. Fine to turn on.
   - Borderless: on the iGPU already the mode with the least lag (about 30 ms); on, frames that make it take about 14 ms, but each return from
-    waiting to early drops a picture, about 5 a minute: sensitive eyes may see a brief hitch now and then. On the RTX with G-SYNC frames seldom go
-    early, next to no effect. Keep it off for smoothness; on only for the last bit of lag.
-  - G-SYNC / FreeSync with "60 Hz in fullscreen" off (the high refresh kept): exclusive and borderless about 17 -> 4 ms (RTX).
+    waiting to early drops a picture, about 5 a minute: sensitive eyes may see a brief hitch now and then. Keep it off for smoothness; on only for
+    the last bit of lag.
+  - G-SYNC / FreeSync on: exclusive about 17 -> 4-8 ms, borderless about 28 -> 4-8 ms, the frames as even (RTX: over 99.5% within +-1 ms); with
+    "60 Hz in fullscreen" off (the high refresh kept) about 17 -> 4 ms. The program needs about 40 s after the start to tell that the screen
+    refreshes as frames come, and sends nothing early before. Worth turning on.
   - A 120 / 240 Hz screen: the first refresh after the beat is only about 7 / 4 ms after it: little or no effect.
   - No effect: exclusive fullscreen without V-Sync (it would put the tear back in the middle); a window or borderless on Optimus' dedicated GPU,
     and Wine (no statistics: a missed frame would go unseen).

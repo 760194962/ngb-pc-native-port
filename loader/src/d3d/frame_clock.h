@@ -34,9 +34,10 @@ double tick_period();
 // the screen shows each frame as it is presented, and the game presents 0.3-4 ms after the tick (it often waits for the
 // vblank, then draws): G-SYNC at 165 Hz showed 60 frames a second spread over 14-19 ms (30% within 16.2-17.2 ms,
 // 2026-11-26). There the Present waits until the same time after every tick (what most frames take, plus a margin), so
-// the screen refreshes as evenly as the ticks come. A frame presented before its tick (present_before_tick) is held
-// from the tick before in the same way.
-void before_present(int64_t tick);
+// the screen refreshes as evenly as the ticks come. A frame presented before its tick (present_before_tick, `early`) is
+// held from the tick before in the same way; on G-SYNC / FreeSync at a rate the clock could follow (60 Hz modes) only such
+// frames are held (frame_clock.cpp decide_hold).
+void before_present(int64_t tick, bool early);
 
 // Low-latency present (black.ini low_latency_present; Swap calls this only with it on, after the first 300 frames):
 // whether the frame, ready at `now` (QueryPerformanceCounter time), is presented now instead of after its tick. Without
@@ -73,6 +74,10 @@ Early present_before_tick(int64_t now);
 void frame_shown(int64_t sent, int64_t shown, bool early);
 // present_stats: a new swap chain (a Reset, a new device): what the screen said of the last one no longer holds
 void early_restart();
+
+// Whether the display keeps a fixed refresh: false when neither its scanline nor the compositor's vblanks hold a grid,
+// as with G-SYNC / FreeSync (frame_clock.cpp no_fixed_refresh); present_stats then counts nothing by refresh
+bool display_keeps_fixed_refresh();
 
 // A refresh rate the clock can follow, as Windows and Direct3D 9 list modes in whole Hz: a whole multiple of ~60
 // (59/60/61, 119/120/121, 239/240/241...; 59.94 Hz modes are listed as 59 or 60). Which mode exclusive and borderless

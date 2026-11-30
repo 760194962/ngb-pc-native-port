@@ -41,14 +41,19 @@ struct PresentTimes {
 };
 PresentTimes g_present_minute, g_present_recent;
 
-// The hold (before_present): how long after its tick a Present waits, QueryPerformanceCounter units (0: no hold)
+// The hold (before_present): how long after its tick a Present waits, QueryPerformanceCounter units (0: no hold), and
+// whether every Present waits so or only those of frames sent early (decide_hold)
 std::atomic<int64_t> g_hold{0};
+std::atomic<bool> g_hold_all{true};
 
 // Low-latency present (present_before_tick, early_shown). The clock thread publishes, for the last tick of a followed
 // display, the first refresh after it, the same from the tick, and the refresh period (QueryPerformanceCounter; 0: not
 // followed, the refreshes unknown); the minute's counts
 std::atomic<int64_t> g_early_refresh{0}, g_early_first{0}, g_early_period{0};
 std::atomic<uint32_t> g_early_frames, g_early_gated, g_early_switches, g_early_drops;
+std::atomic<uint32_t> g_early_falls; // every fall back so far (the frame delay backs off on one)
+std::atomic<bool> g_unfixed{false};  // the display keeps no fixed refresh (Impl::no_fixed_refresh, every 2 s)
+std::atomic<bool> g_early_now{false}; // frames go early now (the gate, render thread; the frame delay reads it)
 int64_t g_last_present; // render thread: the last Present's time (before_present)
 
 // The gate (render thread only). A frame goes before its tick when it is ready `margin` before the first refresh after
@@ -64,7 +69,8 @@ int64_t g_last_present; // render thread: the last Present's time (before_presen
 // (Drop, or the compositor's), and in borderless fullscreen on the Iris Xe the gate went back and forth 11 times a minute.
 //
 // Whether going early helps at all: each frame's refresh on the screen, counted from the tick it was drawn after, early
-// frames against frames that waited. Early must be half a refresh sooner on average, or frames wait for their tick for
+// frames against frames that waited. Early must be a quarter refresh sooner on average (half was too strict: 0.45 sooner,
+// 7.5 ms, was turned off on the RTX 3060 in exclusive fullscreen, 2026-11-30), or frames wait for their tick for
 // 60 s, then 2, 4, 8, 15 min while it still does not help (each try costs a picture): with a screen
 // capture running (Desktop Duplication, as recording software does) exclusive fullscreen's early frames were shown no
 // sooner (Present to screen 28.8 -> 44.3 ms, Iris Xe, 2026-11-30), only with repeats.
@@ -94,6 +100,7 @@ struct EarlyGate {
         if (!early) return;
         early = false;
         would_make = 0;
+        g_early_falls.fetch_add(1, std::memory_order_relaxed);
         if (since_return < 600) need = std::min(7680u, need * 2);
         g_early_switches.fetch_add(1, std::memory_order_relaxed);
     }
@@ -422,22 +429,68 @@ struct Ticker::Impl {
         // (before_present), as evenly and a tick sooner; a frame that waits for its tick is held from it
         const bool wait = !tearing &&
                           (clock.state() == State::FollowsUs || (clock.state() == State::Free && unfollowable));
+        // G-SYNC / FreeSync at a rate the clock could follow (60 Hz modes): the display keeps no fixed refresh, yet frames that
+        // wait for their tick are shown evenly as they are (presented right after it: 97.9-99.8% of gaps within 1 ms, RTX 3060,
+        // 2026-11-30); frames sent early come when drawn, and are held
+        g_unfixed.store(no_fixed_refresh());
+        const bool early_only = !wait && !tearing && g_cfg.present_early && g_unfixed.load();
         double ms = 0;
-        if (wait && presents >= 30) ms = std::min(8.0, std::max(1.5, PresentTimes::percentile(b, presents, 0.97) + 0.5));
-        else if (wait) ms = holding ? (double)g_hold.load() / q.f.QuadPart * 1000 : 0; // too few frames to judge: as it was
+        if ((wait || early_only) && presents >= 30) ms = std::min(8.0, std::max(1.5, PresentTimes::percentile(b, presents, 0.97) + 0.5));
+        else if (wait || early_only) ms = holding ? (double)g_hold.load() / q.f.QuadPart * 1000 : 0; // too few frames: as it was
         g_hold.store((int64_t)(ms / 1000 * q.f.QuadPart));
+        g_hold_all.store(!early_only);
         const bool hold = ms > 0;
         if (hold != holding && said++ < 200) {
-            if (hold) logf("[clock] Presents held %.2f ms after their tick (a refresh that may follow the frames)", ms);
+            if (hold) logf("[clock] Presents held %.2f ms after their tick (a refresh that may follow the frames%s)", ms,
+                           early_only ? "; frames sent early only" : "");
             else logf("[clock] Presents no longer held");
         }
         holding = hold;
+        update_frame_delay(b, presents);
+    }
+    // Frame delay (tests, --frame-delay; not proven yet): the tick later after the vblank while frames go early, so the game
+    // starts its frame and reads the pad later and the frame, sent early, still makes the refresh before its tick; the
+    // game's speed does not change. A frame that waits for its tick must not get it: a later tick leaves its last work less
+    // of the refresh (2.3.0: 2 -> 4.2 ms after the vblank, 6 -> 77 pictures shown twice in 150 s; 2026-11-30, the delay at
+    // 5 ms while the gate had stopped going early: 5 -> 37 in 150 s). So only while frames go early, through a queue of
+    // flips, on a followed fixed refresh, one tick a refresh; back to 0 at once otherwise. The delay is what the frame
+    // leaves: the refresh, less the usual phase, the margin the gate learned, what 97% of frames take after their tick and
+    // 1 ms. It rises 0.5 ms each 2 s towards that, drops to it at once, and on a fall back drops 2 ms and waits 30 s. On
+    // the RTX 3060 no setting kept frames going early long enough to show what it gives: off until measured where they do.
+    double delay = 0, calm_until = 0;
+    uint32_t falls_seen = 0;
+    void update_frame_delay(const uint32_t (&b)[PresentTimes::kBins], uint32_t presents)
+    {
+        const host3d::PresentationState ps = host3d::presentation();
+        const int path = ps == host3d::PresentationState::ExclusiveFlip && g_cfg.vsync ? 0
+                         : ps == host3d::PresentationState::WindowedFlip && present_stats::live() ? 1 : -1;
+        const bool on = g_cfg.present_early && g_cfg.frame_delay && g_early_now.load() && !g_cfg.tick_phase_ms && path >= 0 && clock.state() == State::Following &&
+                        clock.refreshes() == 1 && !no_fixed_refresh();
+        const double now = q.now();
+        if (!on) {
+            delay = 0;
+            return;
+        }
+        const uint32_t falls = g_early_falls.load();
+        if (falls != falls_seen) {
+            falls_seen = falls;
+            delay = std::max(0.0, delay - 0.002);
+            calm_until = now + 30;
+            return;
+        }
+        if (presents < 30) return;
+        const double p = clock.display_period();
+        const double ready = PresentTimes::percentile(b, presents, 0.97) / 1000;
+        const double target = std::max(0.0, std::min(p / 2, p - Clock::phase_for(p) - g_gate.margin[path].load() - ready - 0.001));
+        if (target < delay) delay = target;
+        else if (now >= calm_until) delay = std::min(target, delay + 0.0005);
     }
     // Low-latency present's deadline, each tick: while following, the first refresh after the tick (from the grid
     // followed) and the period
     void publish_refreshes(double tick)
     {
-        const bool following = clock.state() == State::Following;
+        // no fixed refresh (G-SYNC at 60 Hz): "following" is the display's refreshes after our own frames, no deadline there
+        const bool following = clock.state() == State::Following && !no_fixed_refresh();
         const Grid &grid = clock.grid(clock.source());
         const double next = following ? tick - grid.since_vblank(tick) + grid.period() : 0;
         g_early_refresh.store(following ? q.ticks(next) : 0);
@@ -455,7 +508,10 @@ struct Ticker::Impl {
         HWND w = host3d::window();
         HMONITOR m = w ? MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST) : MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
         bool ex = host3d::exclusive();
-        clock.phase = g_cfg.tick_phase_ms ? g_cfg.tick_phase_ms / 1000 : ex && !g_cfg.vsync ? -0.001 : 0;
+        clock.phase = g_cfg.tick_phase_ms    ? g_cfg.tick_phase_ms / 1000
+                      : ex && !g_cfg.vsync   ? -0.001
+                      : delay > 0            ? Clock::phase_for(clock.display_period()) + delay // frame delay
+                                             : 0;
         if (what != Recheck::Full && m == monitor && ex == exclusive && !(what == Recheck::Mode && display.mode_changed(m))) return;
         monitor = m;
         exclusive = ex;
@@ -524,9 +580,10 @@ struct Ticker::Impl {
         uint32_t bins[PresentTimes::kBins];
         if (uint32_t gated = g_early_gated.exchange(0))
             logf("[clock] low-latency present: %u of %u frames before their tick, %u switches, %u dropped going back to early; margin %.2f ms "
-                 "(exclusive), %.2f ms (window); on the screen: %u on time, %u late (%u close to the deadline), %u never shown",
+                 "(exclusive), %.2f ms (window); frame delay %.1f ms; on the screen: %u on time, %u late (%u close to the deadline), %u never "
+                 "shown",
                  g_early_frames.exchange(0), gated, g_early_switches.exchange(0), g_early_drops.exchange(0), g_gate.margin[0].load() * 1000,
-                 g_gate.margin[1].load() * 1000,
+                 g_gate.margin[1].load() * 1000, delay * 1000,
                  g_gate.on_time.exchange(0), g_gate.late.exchange(0), g_gate.late_close.exchange(0), g_gate.never.exchange(0));
         if (uint32_t presents = g_present_minute.take(bins))
             logf("[clock] Presents: %u, after their tick (before any hold) median %.2f ms, 90%% %.2f, 99%% %.2f, %u over 20 ms%s",
@@ -607,6 +664,7 @@ void Ticker::after_tick()
 }
 
 double tick_period() { return g_tick_period.load(); }
+bool display_keeps_fixed_refresh() { return !g_unfixed.load(); }
 
 namespace {
 const Qpc &render_qpc()
@@ -633,6 +691,7 @@ Early present_before_tick(int64_t now)
     const int path = early_path();
     if (path < 0) { // the gate's history belongs to one queue of flips: leaving it (Alt+Enter, vsync off) forgets it
         g.forget();
+        g_early_now.store(false);
         return Early::Wait;
     }
     g.path = path;
@@ -651,6 +710,7 @@ Early present_before_tick(int64_t now)
             g_early_switches.fetch_add(1, std::memory_order_relaxed);
         }
     }
+    g_early_now.store(g.early);
     if (!g.early) return Early::Wait;
     if (++g.since_return == 1800) g.need = 120;
     g_early_frames.fetch_add(1, std::memory_order_relaxed);
@@ -678,7 +738,7 @@ void frame_shown(int64_t sent, int64_t shown, bool early)
         double &avg = early ? g.avg_early : g.avg_wait;
         uint32_t &n = early ? g.n_early : g.n_wait;
         avg = n++ ? avg + (at - avg) / 32 : at;
-        if (early && g.n_early >= 120 && g.n_wait >= 120 && g.avg_early > g.avg_wait - 0.5) {
+        if (early && g.n_early >= 120 && g.n_wait >= 120 && g.avg_early > g.avg_wait - 0.25) {
             logf("[clock] low-latency present: early frames reached the screen %.2f refreshes after the first one after their tick, "
                  "frames that waited %.2f: no sooner here; frames wait for their tick for %d s", g.avg_early, g.avg_wait, g.off_for);
             g.off_until = q.ticks(q.now()) + g.off_for * q.f.QuadPart;
@@ -723,7 +783,7 @@ void early_restart()
     g_gate.off_for = 60;
 }
 
-void before_present(int64_t tick)
+void before_present(int64_t tick, bool early)
 {
     const Qpc &q = render_qpc();
     const int64_t now = q.ticks(q.now());
@@ -731,7 +791,7 @@ void before_present(int64_t tick)
     const double ms = (now - tick) * 1000.0 / q.f.QuadPart;
     g_present_minute.add(ms);
     g_present_recent.add(ms);
-    const int64_t hold = g_hold.load();
+    const int64_t hold = early || g_hold_all.load() ? g_hold.load() : 0;
     if (!hold) return;
     // At tick + hold, also on a fixed refresh. Aligned there to the display's grid instead (the Present just after the
     // refresh before the one tick + hold aims at, 2 ms for the compositor's latch) it was worse on the Iris Xe at 165 Hz

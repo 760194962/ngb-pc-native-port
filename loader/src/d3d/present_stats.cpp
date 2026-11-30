@@ -34,6 +34,7 @@ struct Track {
 struct Minute {
     int64_t from = 0;
     uint32_t presents = 0, shown = 0, never = 0, again = 0, disjoint = 0, failed = 0, lag[6] = {};
+    uint32_t unfixed = 0; // displays seen while the display kept no fixed refresh (not counted by refresh)
     uint32_t ms[101] = {}; // from the Present to the refresh it was shown at: 0.5 ms bins, the last one 50 ms and more
     double percentile(double p) const
     {
@@ -71,6 +72,9 @@ void minute_log(int64_t now)
              "screen median %.1f ms, 97%% %.1f (refreshes 0:%u 1:%u 2:%u 3:%u 4:%u 5+:%u); refresh %.3f ms; %u disjoint, %u failed",
              (double)(now - m.from) / qpc_freq(), m.presents, m.shown, m.never, m.again, m.percentile(0.5), m.percentile(0.97), m.lag[0],
              m.lag[1], m.lag[2], m.lag[3], m.lag[4], m.lag[5], g.period > 0 ? g.period * 1000 / qpc_freq() : 0.0, m.disjoint, m.failed);
+    if (m.unfixed)
+        logf("[present] %u of them while the display kept no fixed refresh (G-SYNC / FreeSync): not counted by refresh, "
+             "the refreshes above mean little then", m.unfixed);
     m = Minute{};
     m.from = now;
 }
@@ -98,8 +102,12 @@ void take(const D3DPRESENTSTATS &st)
     if (st.PresentCount == g.last_pc) return;
     const UINT ids = st.PresentCount - g.last_pc, refs = st.PresentRefreshCount - g.last_prc;
     m.shown++;
-    if (ids > refs) m.never += ids - refs;
-    if (refs > ids) m.again += refs - ids;
+    // A display without a fixed refresh (G-SYNC / FreeSync) does not count its refreshes as it shows frames: counted so,
+    // 1400-2200 Presents a minute came out "never shown" on the RTX 3060 at 60 Hz with G-SYNC while a capture saw none lost
+    const bool by_refresh = frame_clock::display_keeps_fixed_refresh();
+    if (!by_refresh) m.unfixed++;
+    if (by_refresh && ids > refs) m.never += ids - refs;
+    if (by_refresh && refs > ids) m.again += refs - ids;
     // the Presents between the last one shown and this one were never shown
     for (UINT k = g.last_pc + 1; k != st.PresentCount; k++) {
         const Sent &s = g_sent[k % kRing];
