@@ -1,4 +1,5 @@
-// The game's own load meter (Ninja Gaiden Black), handled as ngbrecomp 0.9.31-0.9.33 does it (#50, #96).
+// The game's own load meter (Ninja Gaiden Black and 2004, the same engine; the addresses below are Black's), handled
+// as ngbrecomp 0.9.31-0.9.33 does it (#50, #96).
 //
 // The engine times its frame from its start (the cycle counter it keeps at 0xD21680, read at an rdtsc site: hooks.cpp)
 // to the point it hands the frame over (FUN_0030E140 -> 0xD21698, a percentage), and takes how far into the frame the
@@ -56,10 +57,18 @@ void install(const LoadMeter *m)
     if (m) kFrameStart = m->frame_start, kGpuCycles = m->gpu_cycles, kCpuLoad = m->cpu_load, kGpuCallback = m->gpu_callback;
     g_ngb = ngb;
     g_active = ngb && !g_cfg.original_load;
-    if (ngb)
-        logf("game load: %s", g_active ? "Direct3D time left out of the engine's frame time, its CPU figure kept at 80% at most, "
-                                         "its GPU figure 0 (--original-load keeps the engine's own)"
-                                       : "the engine's own measurement (--original-load)");
+}
+
+void log_installed(int timed)
+{
+    if (!g_ngb) return;
+    if (!g_active) {
+        logf("game load: the engine's own measurement (--original-load)");
+        return;
+    }
+    logf("game load: the time of %d Direct3D functions left out of the engine's frame time%s, its CPU figure kept at 80%% at most, "
+         "its GPU figure 0 (--original-load keeps the engine's own)",
+         timed, timed ? "" : " (WARNING: none found in this program, nothing is left out)");
 }
 
 bool active() { return g_active; }

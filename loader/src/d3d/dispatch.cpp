@@ -321,16 +321,16 @@ bool install_d3d_hooks(const BuildProfile &profile)
     }
     std::sort(g_funcs.begin(), g_funcs.end(), [](const LibFunc &a, const LibFunc &b) { return a.addr < b.addr; });
     g_int3_hook.assign(g_funcs.size(), false);
-    // Ninja Gaiden Black's load meter: the calls into its D3D library's code that take the time are timed
-    // (game_load.cpp): draws, push buffers, waits, presents, texture binds and shader loads. Not the state setters the
-    // game makes ten thousand of a frame (timing every call cost 0.3-0.5 ms a frame, r652/r653), nor DSound's, XPP's
-    // or XNet's (their replacements sit in the same tables).
+    // The engine's load meter (Ninja Gaiden Black and 2004): the calls into the D3D library's code that take the time
+    // are timed (game_load.cpp): draws, push buffers, waits, presents, texture binds and shader loads. Not the state
+    // setters the game makes ten thousand of a frame (timing every call cost 0.3-0.5 ms a frame, r652/r653), nor
+    // DSound's, XPP's or XNet's (their replacements sit in the same tables).
     game_load::install(profile.load_meter);
-    uint32_t d3d_lo = ~0u, d3d_hi = 0;
-    for (const LibFunc &f : kNgbD3D) {
-        d3d_lo = std::min(d3d_lo, f.addr);
-        d3d_hi = std::max(d3d_hi, f.addr + f.size);
-    }
+    // The library's code is the running program's own D3D section: up to 2.3.1 this was Ninja Gaiden Black's address
+    // range for every program, so 2004 (D3D elsewhere) had no call timed.
+    uint32_t d3d_lo = 0, d3d_hi = 0;
+    if (const Xbe *x = image_xbe())
+        if (const XbeSection *s = x->section_named("D3D")) d3d_lo = s->vaddr, d3d_hi = s->vaddr + s->vsize;
     static const char *const kHeavy[] = {"Draw", "RunPushBuffer", "Clear", "BlockOn", "BlockUntil", "Swap", "Present", "Lock",
                                          "SetRenderTarget", "CopyRects", "KickOff", "SetTexture", "EndVisibilityTest",
                                          "CreatePixelShader", "CreateVertexShader", "LoadVertexShader", "PersistDisplay"};
@@ -386,7 +386,7 @@ bool install_d3d_hooks(const BuildProfile &profile)
         for (const LibFunc &f : g_funcs) addr.push_back(f.addr), size.push_back(f.size);
         keep.resize(dsound_native_code(addr.data(), size.data(), addr.size(), keep.data(), keep.size()));
     }
-    int replaced = 0, stopped = 0, traps = 0, native = 0;
+    int replaced = 0, stopped = 0, traps = 0, native = 0, n_timed = 0;
     for (size_t i = 0; i < g_funcs.size(); i++) {
         const LibFunc &f = g_funcs[i];
         uint8_t *fn = (uint8_t *)(uintptr_t)f.addr;
@@ -409,7 +409,9 @@ bool install_d3d_hooks(const BuildProfile &profile)
         }
         void *target;
         if (h) {
-            target = make_thunk(*h, timed(*h));
+            const bool span = timed(*h);
+            n_timed += span;
+            target = make_thunk(*h, span);
             if (!target) {
                 logf("hooks: bad parameter spec '%s' for %s", h->params, h->name);
                 return false;
@@ -443,7 +445,9 @@ bool install_d3d_hooks(const BuildProfile &profile)
             continue;
         }
         if (!found && r.impl) { // replacement outside the library sections (BLACK: InsertFence-style LTCG strays)
-            write_jmp((uint8_t *)(uintptr_t)r.addr, make_thunk(r, timed(r)));
+            const bool span = timed(r);
+            n_timed += span;
+            write_jmp((uint8_t *)(uintptr_t)r.addr, make_thunk(r, span));
             replaced++;
         }
     }
@@ -451,6 +455,7 @@ bool install_d3d_hooks(const BuildProfile &profile)
     FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
     logf("hooks: D3D+DSOUND+XPP (%zu functions): %d replaced by HLE, %d run natively, %d stop on first call (%d via int3)",
          g_funcs.size(), replaced, native, stopped, traps);
+    game_load::log_installed(n_timed);
     return true;
 }
 

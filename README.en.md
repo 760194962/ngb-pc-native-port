@@ -308,6 +308,18 @@ its textures were uploaded; its GPU timestamps show when the driver handed the G
 `cache\draw_states.bin`, `cache\texture_pool.txt`, `cache\cpu_textures.bin`, `vsh_record.bin` and `logs\black.log` -- **before
 updating to a new version**: a new version drops the draw states learned locally.
 
+### 2.3.1.1: Ninja Gaiden (2004)'s load meter
+
+- **2004's Direct3D time is now really left out of the engine's load**: the engine times its own frames and drops some detail when it finds
+  itself too slow. The port is meant to take the time of the Direct3D calls out (on the console they cost next to nothing), but the range of
+  functions to time was Ninja Gaiden Black's, so in 2004 (disc and title update) none was timed. The load was still capped at 80%, and the
+  engine's known limits for detail are above that, so most players will see no difference; weaker PCs are on safer ground.
+- A weak PC simulated (30 microseconds more per draw, 2004 title update, 1800 frames): the engine's load averaged 90.9 -> 2.5, frames over 94
+  went 974 -> 0.
+- The log says how many functions are timed. Ninja Gaiden Black is unchanged.
+- Performance (Iris Xe, empty cache, 2.3.1 and 2.3.1.1 alternated, 2 runs each): Black's attract demo at 93.70% against 93.70% game speed,
+  4.39 against 4.42 ms average frame time; 2004's opening at 100% against 100%, 2.22 against 2.31 ms.
+
 ### 2.3.1: windows and borderless present by flip, low latency judged by the screen, no old picture on Alt+Enter
 
 - **Windows and borderless present by flip (FLIPEX)**: when the graphics card drives that screen, borderless frames flip straight to it,
@@ -980,7 +992,7 @@ There is no separate Linux build: the Windows one runs in Wine or Proton.
 | Setup | State |
 |---|---|
 | Standard Wine 10.0 (WineHQ's own packages, Ubuntu 24.04; the author, 2026-11-18, 2.2.36.2 / 2.2.36.3) | Start, the opening movie, the title, the main menu and leaving from the main menu all fine, with no error. Through Wine's own Direct3D translation (wined3d), rendered in software under WSL, so speed was not measured |
-| Batocera v44 (wine-proton; Celeron 1037U + GT730, AMD A8-7500; one player, 2.2.36.x and every version since, 2026-11-30) | The player reports the game fully working: no texture errors, no hangs. An `autorun.cmd` with `CMD="Ninja Gaiden Black.exe"` goes straight into the game (below). The 1037U's HD4000 integrated graphics with `window = 400x300` in `black.ini` runs at 55 fps or more, playable. Earlier, 2.2.36.2 fixed "not enough free blocks" at every start and the launcher's boxes; some CG movies standing still were reported then and not mentioned in this report |
+| Batocera v44 (wine-proton; Celeron 1037U + GT730, AMD A8-7500; one player, 2.2.36.x and every version since, 2026-11-30) | The player reports the game fully working: no texture errors, no hangs. An `autorun.cmd` with `CMD="Ninja Gaiden Black.exe"` goes straight into the game (below). The 1037U's HD4000 integrated graphics with `window = 400x300` in `black.ini` runs at 55 fps or more, playable. Earlier, 2.2.36.2 fixed "not enough free blocks" at every start and the launcher's boxes; some CG movies standing still were reported then; the player confirms they no longer do |
 | Steam Deck, Proton 11.0-2 (a player, 1.1.x) | Ran; two differences between Proton and Windows were fixed then (1.1.3 a "dirty disc" message at start, 1.1.4 a crash after the warning screen); no Deck report on later versions yet |
 
 **Steam Deck**:
