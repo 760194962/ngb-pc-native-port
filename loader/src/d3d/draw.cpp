@@ -18,6 +18,7 @@
 #include "d3d/vshader.h"
 #include "fov.h"
 #include "image.h"
+#include "kernel/xboxkrnl.h"
 #include "perf.h"
 #include "xbe.h"
 
@@ -2439,16 +2440,19 @@ void draw_up(uint32_t xprim, uint32_t verts, const void *data, uint32_t stride)
 // past the stream bound at run time, which the NV2A reads as garbage) would fault inside d3d9.dll.
 bool pages_readable(const void *p, size_t n)
 {
-    // VirtualQuery for every draw cost ~15% of a busy frame (r069): remember the committed regions found readable
+    // The contiguous block needs no question. Windows answers one by walking the pages to the end of the region, up to
+    // 64 MB: 0.25 ms each, 7 a frame, 1.5-1.9 ms of Dead or Alive 2 Ultimate's frame (run/r039_probe).
+    if (kmem_contiguous_readable(p, n)) return true;
+    // Elsewhere VirtualQuery for every draw cost ~15% of a busy frame (r069): remember the committed regions found readable
     // this frame and answer from them; the cache starts over every frame.
     struct Region { const uint8_t *lo, *hi; };
     static Region cache[16];
-    static int cached;
+    static int cached, next;
     static uint32_t cache_frame = ~0u;
     uint32_t frame = g_frame_count.load(std::memory_order_relaxed);
     if (frame != cache_frame) {
         cache_frame = frame;
-        cached = 0;
+        cached = next = 0;
     }
     const uint8_t *a = (const uint8_t *)p, *end = a + n;
     for (int i = 0; i < cached; i++)
@@ -2462,7 +2466,7 @@ bool pages_readable(const void *p, size_t n)
         a = (const uint8_t *)mbi.BaseAddress + mbi.RegionSize;
     }
     if (region_lo && start >= region_lo) {
-        cache[cached % 16] = {region_lo, a};
+        cache[next++ % 16] = {region_lo, a};
         if (cached < 16) cached++;
     }
     return true;

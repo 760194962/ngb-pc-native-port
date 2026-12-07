@@ -203,6 +203,25 @@ const char *hlsl_out(uint8_t a)
 
 } // namespace
 
+uint32_t vsh_w_tex_outputs(const uint32_t *program, uint32_t count, uint32_t inputs_with_w)
+{
+    uint32_t mask = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        VshInst in;
+        vsh_decode(program + i * 4, in);
+        if ((in.out_o_mask & 1) && in.out_orb && in.out_address >= VSH_OT0 && in.out_address <= VSH_OT0 + 3) {
+            const uint32_t bit = 1u << (in.out_address - VSH_OT0);
+            const VshSrc &from = in.out_mux == 0 ? in.a : in.c;
+            const bool copy = in.out_mux == 0 ? in.mac == MAC_MOV : in.ilu == ILU_MOV;
+            const bool one = copy && from.mux == MUX_V && !from.neg && from.swz[3] == 3 && !(inputs_with_w >> in.v & 1);
+            if (one) mask &= ~bit; // the last write counts
+            else mask |= bit;
+        }
+        if (in.final) break;
+    }
+    return mask;
+}
+
 uint32_t vsh_divided_tex_outputs(const uint32_t *program, uint32_t count, int8_t *inst_stage)
 {
     int rcp_of[16]; // register whose .w holds 1 / (register rcp_of).w, or -1

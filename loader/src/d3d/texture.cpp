@@ -108,13 +108,14 @@ uint32_t sample_hash(const uint8_t *p, uint32_t bytes)
 
 // Morton-order offset tables for one mip level.
 struct Swizzle {
-    uint32_t mx = 0, my = 0;
-    Swizzle(uint32_t w, uint32_t h)
+    uint32_t mx = 0, my = 0, mz = 0;
+    Swizzle(uint32_t w, uint32_t h, uint32_t d = 1) // d: a volume's depth, interleaved after x and y
     {
         uint32_t bit = 1;
-        for (uint32_t i = 1; i < w || i < h; i <<= 1) {
+        for (uint32_t i = 1; i < w || i < h || i < d; i <<= 1) {
             if (i < w) { mx |= bit; bit <<= 1; }
             if (i < h) { my |= bit; bit <<= 1; }
+            if (i < d) { mz |= bit; bit <<= 1; }
         }
     }
     static uint32_t deposit(uint32_t v, uint32_t mask)
@@ -235,6 +236,30 @@ D3DFORMAT host_format(uint32_t fmt)
     }
 }
 
+// Every slice of one level of a volume (swizzled, not compressed: new_system_copy makes no other)
+void upload_volume_level(const PixelContainer *pc, uint32_t level, const D3DLOCKED_BOX &box, const uint32_t *pal)
+{
+    uint32_t w, h, d, levels, pitch;
+    pixel_container_dims(pc, &w, &h, &d, &levels);
+    const uint32_t off = texture_level_offset(pc, 0, level, &pitch, &w, &h);
+    d = std::max(1u, d >> level);
+    const uint32_t fmt = fmt_of(pc), bpp = format_info(fmt).bpp / 8;
+    const uint8_t *src = (const uint8_t *)phys_to_virt(pc->Data) + off;
+    const Swizzle sw(w, h, d);
+    for (uint32_t z = 0; z < d; z++) {
+        const uint32_t oz = Swizzle::deposit(z, sw.mz);
+        for (uint32_t y = 0; y < h; y++) {
+            const uint32_t oyz = oz | Swizzle::deposit(y, sw.my);
+            uint32_t *out = (uint32_t *)((uint8_t *)box.pBits + z * box.SlicePitch + y * box.RowPitch);
+            uint32_t ox = 0;
+            for (uint32_t x = 0; x < w; x++) {
+                out[x] = decode(fmt, src + (ox | oyz) * bpp, pal);
+                ox = (ox - sw.mx) & sw.mx;
+            }
+        }
+    }
+}
+
 uint32_t total_bytes(const PixelContainer *pc)
 {
     uint32_t w, h, d, levels;
@@ -243,7 +268,7 @@ uint32_t total_bytes(const PixelContainer *pc)
     bool cube = (pc->Format & FMT_CUBEMAP) != 0;
     uint32_t last = texture_level_offset(pc, cube ? 5 : 0, levels - 1, &pitch, &lw, &lh);
     const FormatInfo &fi = format_info(fmt_of(pc));
-    return last + pitch * (fi.compressed ? (lh + 3) / 4 : lh);
+    return last + pitch * (fi.compressed ? (lh + 3) / 4 : lh) * (is_volume(pc) ? std::max(1u, d >> (levels - 1)) : 1);
 }
 
 // Decode the Xbox data of `r` into the system copy `base` (every face and level). Locking whole levels marks them
@@ -264,6 +289,17 @@ void fill(IDirect3DBaseTexture9 *base, Resource *r, Palette *pal)
             }
         return;
     }
+    if (base->GetType() == D3DRTYPE_VOLUMETEXTURE) {
+        auto *t = (IDirect3DVolumeTexture9 *)base;
+        for (uint32_t l = 0; l < t->GetLevelCount(); l++) {
+            D3DLOCKED_BOX lb;
+            if (SUCCEEDED(t->LockBox(l, &lb, nullptr, 0))) {
+                upload_volume_level(pc, l, lb, palette);
+                t->UnlockBox(l);
+            }
+        }
+        return;
+    }
     auto *t = (IDirect3DTexture9 *)base;
     for (uint32_t l = 0; l < t->GetLevelCount(); l++) {
         D3DLOCKED_RECT lr;
@@ -274,7 +310,7 @@ void fill(IDirect3DBaseTexture9 *base, Resource *r, Palette *pal)
     }
 }
 
-// An empty system copy of the shape of `r` (cube or 2D; volume textures are not made)
+// An empty system copy of the shape of `r` (cube, volume or 2D)
 IDirect3DBaseTexture9 *new_system_copy(Resource *r)
 {
     auto *pc = (PixelContainer *)r;
@@ -282,13 +318,16 @@ IDirect3DBaseTexture9 *new_system_copy(Resource *r)
     uint32_t w, h, d, levels;
     pixel_container_dims(pc, &w, &h, &d, &levels);
     if (levels == 0) levels = 1;
-    uint32_t dim = (pc->Format >> FMT_DIMENSION_SHIFT) & 0xF;
-    if (dim == 3) {
-        KNOTE_ONCE("volume textures are not uploaded yet (%ux%ux%u fmt %s)", w, h, d, format_info(fmt).name);
-        return nullptr;
-    }
     D3DFORMAT hf = host_format(fmt);
     IDirect3DDevice9 *dev = host3d::dev();
+    if (is_volume(pc)) { // Dead or Alive 2 Ultimate's Ray House: 64x64x8 A8R8G8B8
+        IDirect3DVolumeTexture9 *t = nullptr;
+        if (format_info(fmt).compressed)
+            KNOTE_ONCE("compressed volume textures are not uploaded (%ux%ux%u fmt %s)", w, h, d, format_info(fmt).name);
+        else if (FAILED(dev->CreateVolumeTexture(w, h, d, levels, 0, hf, D3DPOOL_SYSTEMMEM, &t, nullptr)))
+            KNOTE_ONCE("CreateVolumeTexture %ux%ux%u x%u %s failed", w, h, d, levels, format_info(fmt).name);
+        return t;
+    }
     if (pc->Format & FMT_CUBEMAP) {
         IDirect3DCubeTexture9 *t = nullptr;
         if (FAILED(dev->CreateCubeTexture(w, levels, 0, hf, D3DPOOL_SYSTEMMEM, &t, nullptr))) return nullptr;
@@ -430,6 +469,16 @@ IDirect3DBaseTexture9 *push(IDirect3DBaseTexture9 *sys, IDirect3DBaseTexture9 *t
                 return nullptr;
             for (uint32_t f = 0; f < 6; f++) s->AddDirtyRect((D3DCUBEMAP_FACES)f, nullptr);
             tex = t;
+        } else if (sys->GetType() == D3DRTYPE_VOLUMETEXTURE) {
+            auto *s = (IDirect3DVolumeTexture9 *)sys;
+            D3DVOLUME_DESC desc;
+            IDirect3DVolumeTexture9 *t = nullptr;
+            if (FAILED(s->GetLevelDesc(0, &desc)) ||
+                FAILED(dev->CreateVolumeTexture(desc.Width, desc.Height, desc.Depth, s->GetLevelCount(), 0, desc.Format, D3DPOOL_DEFAULT,
+                                                &t, nullptr)))
+                return nullptr;
+            s->AddDirtyBox(nullptr);
+            tex = t;
         } else {
             auto *s = (IDirect3DTexture9 *)sys;
             D3DSURFACE_DESC desc;
@@ -478,6 +527,13 @@ void pixel_container_dims(const PixelContainer *pc, uint32_t *w, uint32_t *h, ui
     }
 }
 
+bool is_volume(const Resource *r)
+{
+    if (resource_type(r) != RTYPE_TEXTURE) return false;
+    auto *pc = (const PixelContainer *)r;
+    return !pc->Size && !(pc->Format & FMT_CUBEMAP) && ((pc->Format >> FMT_DIMENSION_SHIFT) & 0xF) == 3;
+}
+
 uint32_t texture_level_offset(const PixelContainer *pc, uint32_t face, uint32_t level, uint32_t *pitch, uint32_t *w, uint32_t *h)
 {
     uint32_t tw, th, td, levels;
@@ -501,7 +557,7 @@ uint32_t texture_level_offset(const PixelContainer *pc, uint32_t face, uint32_t 
             return *p * bh;
         }
         *p = x * fi.bpp / 8;
-        return *p * y;
+        return *p * y * (is_volume(pc) ? std::max(1u, td >> l) : 1);
     };
     uint32_t off = 0, p, lw, lh;
     if (face) {

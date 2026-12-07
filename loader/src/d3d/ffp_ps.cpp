@@ -12,6 +12,7 @@
 #include "d3d/host.h"
 #include "d3d/shader_cache.h"
 #include "d3d/state.h"
+#include "d3d/vshader.h"
 #include "common.h"
 #include "perf.h"
 
@@ -37,9 +38,9 @@ float g_ffp_c0[4] = {-1, -1, -1, -1}; // the texture factor last put in c0 (uplo
 
 struct StageKey {
     uint32_t cop, c0, c1, c2, aop, a0, a1, a2, result;
-    uint32_t tex;  // 0 none, 1 2D, 2 cube
+    uint32_t tex;  // 0 none, 1 2D, 2 cube, 3 volume
     uint32_t kill; // D3DTSS_ALPHAKILL set (texture_state 11)
-    uint32_t proj; // D3DTTFF_PROJECTED: 3 = divide by z, 4 = divide by w, 0 = none
+    uint32_t proj; // D3DTTFF_PROJECTED: 3 = divide by z, 4 = divide by w, 0 = none; 5 = a vertex program's w (below)
     uint32_t edge; // g_ffp_edge_stages: alpha 0 where this stage's coordinates leave 0..1
     uint32_t quad; // g_ffp_quad_stages / g_ffp_quad_weighted: 1 coordinates clamped, 2 also alpha-weighted texels
 };
@@ -142,6 +143,8 @@ std::string build_hlsl(const StageKey (&k)[4], bool specular, bool def_diffuse, 
         "float4 qc[4] : register(c1); float4 qs[4] : register(c5);\n" // a 2D quad's clamp ranges and texture sizes
         "sampler2D s2d0 : register(s0); sampler2D s2d1 : register(s1); sampler2D s2d2 : register(s2); sampler2D s2d3 : register(s3);\n"
         "samplerCUBE scu0 : register(s0); samplerCUBE scu1 : register(s1); samplerCUBE scu2 : register(s2); samplerCUBE scu3 : register(s3);\n";
+    for (int i = 0; i < 4; i++)
+        if (k[i].tex == 3) s += "sampler3D s3d" + std::to_string(i) + " : register(s" + std::to_string(i) + ");\n";
     if (fog) s += "float4 fogk : register(c9); float4 fogc : register(c10);\n"; // upload_ffp_fog_constants
     s += "struct PSIn { float4 v0 : COLOR0; float4 v1 : COLOR1; float4 tc0 : TEXCOORD0; float4 tc1 : TEXCOORD1;\n"
          "              float4 tc2 : TEXCOORD2; float4 tc3 : TEXCOORD3;";
@@ -164,6 +167,8 @@ std::string build_hlsl(const StageKey (&k)[4], bool specular, bool def_diffuse, 
     char b[256];
     for (int i = 0; i < 4; i++) {
         if (k[i].tex == 2) snprintf(b, sizeof b, "  t%d = texCUBE(scu%d, tc[%d].xyz);\n", i, i, i);
+        else if (k[i].tex == 3) snprintf(b, sizeof b, "  t%d = tex3D(s3d%d, tc[%d].xyz%s);\n", i, i, i, k[i].proj >= 4 ? (" / (tc[" + std::to_string(i) + "].w == 0 ? 1 : tc[" + std::to_string(i) + "].w)").c_str() : "");
+        else if (k[i].tex == 1 && k[i].proj == 5) snprintf(b, sizeof b, "  t%d = tex2D(s2d%d, tc[%d].xy / (tc[%d].w == 0 ? 1 : tc[%d].w));\n", i, i, i, i, i);
         else if (k[i].tex == 1 && k[i].proj == 4) snprintf(b, sizeof b, "  t%d = tex2Dproj(s2d%d, tc[%d]);\n", i, i, i);
         else if (k[i].tex == 1 && k[i].proj == 3) snprintf(b, sizeof b, "  t%d = tex2D(s2d%d, tc[%d].xy / tc[%d].z);\n", i, i, i, i);
         else if (k[i].tex == 1 && k[i].quad) {
@@ -274,6 +279,7 @@ IDirect3DPixelShader9 *ffp_pixel_shader(bool has_diffuse, bool has_specular, boo
     bool lighting = render_state()[XRS_LIGHTING] != 0 && !pretransformed;
     bool def_diffuse = !lighting && !has_diffuse, def_specular = !lighting && !has_specular;
     StageKey k[4] = {};
+    const uint32_t program_w = vs_tex_w_stages();
     for (int i = 0; i < 4; i++) {
         const uint32_t *ts = texture_state(i);
         StageKey &e = k[i];
@@ -281,7 +287,7 @@ IDirect3DPixelShader9 *ffp_pixel_shader(bool has_diffuse, bool has_specular, boo
         e.aop = ts[16]; e.a0 = ts[17]; e.a1 = ts[18]; e.a2 = ts[19];
         e.result = ts[20];
         Resource *r = g_st.textures[i];
-        e.tex = !r ? 0 : (resource_type(r) == RTYPE_TEXTURE && (((PixelContainer *)r)->Format & FMT_CUBEMAP)) ? 2 : 1;
+        e.tex = !r ? 0 : (resource_type(r) == RTYPE_TEXTURE && (((PixelContainer *)r)->Format & FMT_CUBEMAP)) ? 2 : is_volume(r) ? 3 : 1;
         e.proj = (ts[21] & 0x100) ? (ts[21] & 0xFF) : 0;
         // D3DTSS_ALPHAKILL (Xbox texture stage state 11, D3DTALPHAKILL_ENABLE = 4) sets the NV2A ALPHAKILLEN of the
         // stage: a fetched texel with alpha exactly 0 discards the pixel (xemu psh.c: "if (tN.a == 0.0) discard"),
@@ -290,6 +296,11 @@ IDirect3DPixelShader9 *ffp_pixel_shader(bool has_diffuse, bool has_specular, boo
         e.kill = e.tex && ts[11] != 0;
         e.edge = e.tex == 1 && e.proj && ((g_ffp_edge_stages >> i) & 1);
         e.quad = e.tex == 1 && !e.proj && ((g_ffp_quad_stages >> i) & 1) ? 1 + ((g_ffp_quad_weighted >> i) & 1) : 0;
+        // The texture units divide by the coordinate's w whatever the flags say (PROJECT2D), and a vertex program may count
+        // on it: Dead or Alive Xtreme's pool hands on (x + 1, 1 - y, z, 2) (run/r148_pool). Only for the outputs whose w can
+        // be other than 1, so the other draws keep the shaders they had. The game's own pixel shaders always divide
+        // (nv2a_psh.cpp).
+        if ((program_w >> i & 1) && e.tex && e.tex != 2 && !e.proj && !e.quad) e.proj = 5;
     }
     bool specular = render_state()[XRS_SPECULARENABLE] != 0;
     // Point sprites: the Xbox D3D library builds the combiner stages from stage 3 on (FUN_003d4340 of Ninja Gaiden

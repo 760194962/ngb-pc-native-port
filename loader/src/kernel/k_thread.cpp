@@ -1,6 +1,8 @@
 // Threads. Every Xbox thread is a real Windows thread with an XThread context bound to it.
 #include "kernel/kexports.h"
 #include "kernel/nt.h"
+#include "image.h"
+#include "xbe.h"
 #include "xthread.h"
 
 #include <algorithm>
@@ -160,11 +162,49 @@ NTSTATUS __stdcall NtResumeThread(HANDLE ThreadHandle, uint32_t *PreviousSuspend
     return s;
 }
 
+// Where a suspended thread may stay: in the program's own code, or asleep in a wait of the kernel calls (they hold no lock).
+// Anywhere else it can hold a lock of Windows' or the loader's, the heap's for one, and everybody stops at that.
+static bool safe_to_hold(HANDLE thread)
+{
+    CONTEXT c = {};
+    c.ContextFlags = CONTEXT_CONTROL;
+    if (!GetThreadContext(thread, &c)) return true;
+    const Xbe *x = image_xbe();
+    if (x && c.Eip >= x->base && c.Eip < x->base + x->size_of_image) return true;
+    static const uint32_t waits[] = {
+        (uint32_t)(uintptr_t)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtDelayExecution"),
+        (uint32_t)(uintptr_t)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtWaitForSingleObject"),
+        (uint32_t)(uintptr_t)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtWaitForMultipleObjects"),
+        (uint32_t)(uintptr_t)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtSuspendThread")};
+    for (uint32_t w : waits)
+        if (w && c.Eip >= w && c.Eip < w + 16) return true; // the system call's stub
+    return false;
+}
+
+// CRI's library (Dead or Alive 3) suspends its other threads at any moment. One was caught in the heap as it started: the
+// vertical blank thread then waited for the heap's lock and the game for a vertical blank (run/r072_doa3). So a thread found
+// in the middle of host code goes on and is tried again. The caller may run at a higher priority on the same processor:
+// it sleeps in between.
 NTSTATUS __stdcall NtSuspendThread(HANDLE ThreadHandle, uint32_t *PreviousSuspendCount)
 {
     KTRACE("%p", ThreadHandle);
     ULONG prev = 0;
     NTSTATUS s = host::NtSuspendThread(ThreadHandle, &prev);
+    if (NT_OK(s) && prev == 0 && GetThreadId(ThreadHandle) != GetCurrentThreadId()) {
+        int tries = 0;
+        while (!safe_to_hold(ThreadHandle)) {
+            if (++tries > 200) {
+                KNOTE_ONCE("NtSuspendThread: the thread stayed in host code for 200 tries, held there");
+                break;
+            }
+            ULONG count = 0;
+            host::NtResumeThread(ThreadHandle, &count);
+            Sleep(tries < 4 ? 0 : 1);
+            s = host::NtSuspendThread(ThreadHandle, &prev);
+            if (!NT_OK(s) || prev) break; // ended, or suspended by another meanwhile
+        }
+        if (tries) KNOTE_ONCE("NtSuspendThread: the thread was in host code, held after %d more tries", tries);
+    }
     if (PreviousSuspendCount) *PreviousSuspendCount = prev;
     return s;
 }

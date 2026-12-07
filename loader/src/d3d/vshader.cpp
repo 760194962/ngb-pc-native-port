@@ -163,6 +163,25 @@ uint32_t vs_input_mask(const VertexShader *vs)
     return m;
 }
 
+uint32_t vs_tex_w_stages()
+{
+    if (!g_cfg.vs_tex_w || vs_is_fvf(g_st.vertex_shader)) return 0;
+    VertexShader *vs = vs_from_handle(g_st.vertex_shader);
+    if (!vs || !vs->program) return 0;
+    if (!vs->tex_w_scanned) {
+        // inputs with a w of their own; the others (1 to 3 components) read 1 there
+        uint32_t with_w = 0;
+        for (uint32_t i = 0; i < vs->num_elements; i++) {
+            const uint32_t n = vs->elements[i].xtype >> 4; // components: 4, or 7 for D3DVSDT_FLOAT2H (x, y, w)
+            if (n == 4 || n == 7) with_w |= 1u << vs->elements[i].reg;
+        }
+        vs->tex_w = vsh_w_tex_outputs(vs->program, vs->program_insts, with_w);
+        vs->tex_w_scanned = true;
+        if (vs->tex_w) logf("[vsh] shader %p: texture outputs 0x%x can have a w other than 1", vs, vs->tex_w);
+    }
+    return vs->tex_w;
+}
+
 // The water of chapter 2 computes its refraction coordinates as the vertex's own screen position (x/w, y/w) in the
 // vertex program and hands them on with w = 1. Where the water passes the camera a vertex lies behind it (w < 0) and
 // its coordinates are a mirrored projection; interpolated across the triangle they read far outside the screen copy

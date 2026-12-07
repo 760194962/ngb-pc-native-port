@@ -308,6 +308,22 @@ its textures were uploaded; its GPU timestamps show when the driver handed the G
 `cache\draw_states.bin`, `cache\texture_pool.txt`, `cache\cpu_textures.bin`, `vsh_record.bin` and `logs\black.log` -- **before
 updating to a new version**: a new version drops the draw states learned locally.
 
+### 2.3.1.2: the Fixed game clock switch back on the launcher; a few safety fixes
+
+- **The Play page's Fixed game clock switch is back** (players asked): the console's fixed 59.94 Hz, not lined up with the screen; best
+  off, and on a 60 Hz screen it repeats a frame about every 17 s. The one-time reset to off of 2.3.1 is gone; settings stay as they are.
+- From problems found while bringing Dead or Alive up on the same loader; none was met in Ninja Gaiden's tests, so these are precautions:
+  - with a vertex program and fixed-function pixels, texture coordinates are divided by their w as the hardware does (only outputs whose
+    w can be other than 1; other draws keep their shaders);
+  - the disc's files are always opened shared: they open while a virus scanner or another program reads them;
+  - when a program starts another (the bundled games, the dashboard) and the log's folder cannot be written to, the PC's temporary
+    folder is used;
+  - the console's time zone is the PC's (it was always UTC): any date and time a game shows is in yours (which screens of Ninja Gaiden show one was not checked);
+  - volume textures are uploaded and sampled; suspending another thread no longer catches it inside a lock of Windows'; reads in the
+    64 MB contiguous memory are no longer checked with Windows each time.
+- Performance (Iris Xe, empty cache, 2.3.1.1 and 2.3.1.2 alternated, 2 runs each): Black's attract demo at 93.70% against 93.70% game speed,
+  4.33 against 4.31 ms average frame time; 2004's opening at 100% against 100%, 2.30 against 2.24 ms.
+
 ### 2.3.1.1: Ninja Gaiden (2004)'s load meter
 
 - **2004's Direct3D time is now really left out of the engine's load**: the engine times its own frames and drops some detail when it finds

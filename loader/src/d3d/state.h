@@ -26,6 +26,8 @@ struct VertexShader {
     uint32_t program_type;        // 0x2078 normal, 0x6378 read/write, 0x7778 state
     IDirect3DVertexShader9 *host_vs; // translated program, or null (not translated yet)
     bool translate_failed;
+    bool tex_w_scanned;            // tex_w is valid
+    uint32_t tex_w;                // texture outputs whose w can be other than 1 (vs_tex_w_stages)
     bool divided_scanned;          // divided_tex is valid
     uint32_t divided_tex;          // texture outputs the program divides by w itself (vsh_divided_tex_outputs)
     IDirect3DVertexShader9 *host_vs_undivided; // translated with those outputs left undivided (host_vs_undivided_stages)
@@ -86,6 +88,7 @@ void texture_pool_report();
 uint32_t texture_level_offset(const PixelContainer *pc, uint32_t face, uint32_t level, uint32_t *pitch, uint32_t *w,
                               uint32_t *h);
 void pixel_container_dims(const PixelContainer *pc, uint32_t *w, uint32_t *h, uint32_t *d, uint32_t *levels);
+bool is_volume(const Resource *r); // a volume texture (swizzled, with a depth)
 
 // ---- draws (draw.cpp) ----
 void init_default_states(); // what the original CreateDevice puts in the state arrays
