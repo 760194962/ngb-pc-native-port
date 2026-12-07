@@ -301,6 +301,44 @@ void udp(uint32_t src, uint32_t dst, const uint8_t *u, size_t len)
     f->last_use = kclock_ms();
 }
 
+// A Kerberos answer that is an error (KRB-ERROR, [APPLICATION 30]): its error-code ([6] INTEGER) logged, the one
+// number that says why a sign-in was refused (an account or console Insignia does not take, a clock too far off). The
+// rest of the answer is not looked at or logged. From the Dead or Alive port (6f45e30).
+void krb_error_log(const uint8_t *p, int n)
+{
+    // DER: a tag, a length (short, or 0x81 / 0x82 long form), then the contents
+    auto item = [&](int at, int end, uint8_t *tag, int *body, int *len) {
+        if (at + 2 > end) return false;
+        *tag = p[at];
+        int l = p[at + 1], h = 2;
+        if (l == 0x81 && at + 3 <= end) l = p[at + 2], h = 3;
+        else if (l == 0x82 && at + 4 <= end) l = p[at + 2] << 8 | p[at + 3], h = 4;
+        else if (l & 0x80) return false;
+        *body = at + h;
+        *len = l;
+        return *body + l <= end;
+    };
+    uint8_t tag;
+    int body, len;
+    if (!item(0, n, &tag, &body, &len) || tag != 0x7E) return; // not an error
+    if (!item(body, n, &tag, &body, &len) || tag != 0x30) return;
+    const int end = body + len;
+    for (int at = body; item(at, end, &tag, &body, &len); at = body + len) {
+        if (tag != 0xA6) continue; // error-code
+        uint8_t t2;
+        int b2, l2;
+        if (!item(body, body + len, &t2, &b2, &l2) || t2 != 0x02 || l2 < 1 || l2 > 4) return;
+        int32_t code = (int8_t)p[b2];
+        for (int i = 1; i < l2; i++) code = code << 8 | p[b2 + i];
+        const char *name = code == 6 ? "client unknown" : code == 7 ? "server unknown" : code == 12 ? "KDC policy rejects the request"
+                         : code == 18 ? "client revoked" : code == 23 ? "key expired" : code == 24 ? "pre-authentication failed (wrong key)"
+                         : code == 25 ? "pre-authentication required" : code == 37 ? "clock skew too great"
+                         : code == 41 ? "message modified" : code == 60 ? "generic" : "";
+        logf("[net] Kerberos error %d%s%s", code, *name ? ": " : "", name);
+        return;
+    }
+}
+
 void dns_answer_log(const uint8_t *d, size_t len)
 {
     if (len < 12) return;
@@ -348,6 +386,7 @@ void drain(std::map<uint16_t, Flow> &table)
             } else {
                 if (!f.received)
                     logf("[net] UDP %s:%u -> Xbox:%u (first reply, %d bytes)", ip_str(ip).c_str(), port, f.guest_port, n);
+                if (port == 88) krb_error_log((const uint8_t *)buf.data(), n); // why Insignia refused a sign-in
                 if (port == 3074) tell(TELL_CONNECTED, L"联网：已连接 Insignia"); // the security gateway answered
                 send_udp(ip, port, GUEST_IP, f.guest_port, (const uint8_t *)buf.data(), n);
             }

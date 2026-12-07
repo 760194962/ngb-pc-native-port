@@ -297,8 +297,13 @@ static std::wstring launch_target(const char *path)
     std::string lower = p;
     for (char &c : lower) c = (char)tolower((unsigned char)c);
     std::string rest;
+    const size_t update = lower.find("\\tdata\\");
     if (lower.rfind("\\device\\cdrom0", 0) == 0) rest = p.substr(14);
     else if (lower.rfind("d:", 0) == 0) rest = p.substr(2);
+    // a title update (TDATA\<title>\$u\file): the disc's program of that name, which main.cpp swaps for the update on
+    // the hard disk (Ninja Gaiden 2004's default.xbe and downloader.xbe); before, such a launch went to the dashboard
+    else if (lower.rfind("\\device\\harddisk0\\partition1", 0) == 0 && update != std::string::npos && lower.find("\\$u\\", update) != std::string::npos)
+        rest = p.substr(p.find_last_of('\\') + 1);
     else return L"";
     while (!rest.empty() && rest[0] == '\\') rest.erase(0, 1);
     return g_cfg.game_dir + L"\\" + widen(rest);
