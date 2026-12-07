@@ -71,11 +71,11 @@ Applies from 2.3.1 (2.3.0's in the version history). What the picture looks like
   lowest lag. A window and borderless never tear.
 - **60 Hz in fullscreen** (was "60 Hz with V-Sync"; still `exclusive_60hz` in `black.ini`): on a 144 / 165 Hz-class screen, borderless
   and exclusive fullscreen (with V-Sync on) switch to 60 Hz. A 60 / 120 / 240 Hz screen is not switched. It never changes the game's speed.
-- **Fixed game clock** (`black.ini` only: `timer_vblank = 1`; on the launcher's Play page from 2.2.37.3 to 2.3.0.2, first called
-  "Steady game speed"): the console's fixed 59.94 Hz clock, never lined up with the screen in any mode (on a 60 Hz screen a frame shows
-  twice about every 17 s). Since 2.3 the clock never waits on the screen and falls back to a fixed 59.94 Hz by itself where it cannot line
-  up (G-SYNC / FreeSync, no readable refresh times, a 75 Hz-class rate), so 2.3.1 took the switch off the launcher; the first start of the
-  launcher after the update turns it back off where it was on (once). Set it by hand only to rule the lining-up out when something looks wrong.
+- **Fixed game clock** (the launcher's Play page; `timer_vblank` in `black.ini`; first called "Steady game speed". Off the launcher in
+  2.3.1, back in 2.3.1.2 at players' request): the console's fixed 59.94 Hz clock, never lined up with the screen in any mode (on a 60 Hz
+  screen a frame shows twice about every 17 s). Since 2.3 the clock never waits on the screen and falls back to a fixed 59.94 Hz by itself
+  where it cannot line up (G-SYNC / FreeSync, no readable refresh times, a 75 Hz-class rate), so it is rarely needed. Best off; switch it on
+  to rule the lining-up out when something looks wrong, or keep it on if you prefer that rhythm. The game's speed is the console's either way.
 - **Low-latency present** (experimental): a finished frame that makes the refresh before its beat goes out at once and reaches the screen a refresh
   sooner; the game's speed is unchanged. From the graphics card's present statistics the program knows at which refresh each frame reached the
   screen: it learns how early a frame must be ready; a frame that would miss waits for the beat as usual, and the more often frames fall back the

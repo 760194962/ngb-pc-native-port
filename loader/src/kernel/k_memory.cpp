@@ -43,6 +43,14 @@ uint32_t strip_cache_bits(uint32_t protect) { return protect & ~(0x200u | 0x400u
 
 } // namespace
 
+static std::atomic<bool> g_contig_readable{true};
+
+bool kmem_contiguous_readable(const void *p, size_t n)
+{
+    const uintptr_t off = (uintptr_t)p - (uintptr_t)g_contig_base;
+    return g_contig_base && off < CONTIGUOUS_SIZE && n <= CONTIGUOUS_SIZE - off && g_contig_readable.load(std::memory_order_relaxed);
+}
+
 bool kmem_init()
 {
     g_pool_heap = HeapCreate(0, 0, 0);
@@ -311,6 +319,10 @@ void __stdcall MmSetAddressProtect(void *BaseAddress, uint32_t NumberOfBytes, ui
 {
     KTRACE("%p, 0x%x, 0x%x", BaseAddress, NumberOfBytes, NewProtect);
     DWORD old;
+    const uintptr_t a = (uintptr_t)BaseAddress, contig = (uintptr_t)g_contig_base;
+    if (!(NewProtect & 0x66) || (NewProtect & PAGE_GUARD)) // not one of the readable kinds (0x02, 0x04, 0x20, 0x40)
+        if (a < contig + CONTIGUOUS_SIZE && a + NumberOfBytes > contig && g_contig_readable.exchange(false))
+            logf("[k] MmSetAddressProtect: part of the contiguous memory is not readable any more (%p, 0x%x, 0x%x)", BaseAddress, NumberOfBytes, NewProtect);
     if (!VirtualProtect(BaseAddress, NumberOfBytes, strip_cache_bits(NewProtect), &old))
         logf("[k] MmSetAddressProtect: VirtualProtect failed (%lu)", GetLastError());
 }

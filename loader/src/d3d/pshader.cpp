@@ -32,6 +32,14 @@ uint32_t cube_mask()
     return m;
 }
 
+uint32_t volume_mask()
+{
+    uint32_t m = 0;
+    for (int s = 0; s < 4; s++)
+        if (g_st.textures[s] && is_volume(g_st.textures[s])) m |= 1u << s;
+    return m;
+}
+
 // Stages whose texture is a depth-format header (D24S8 .. LIN_F16): the NV2A samples those as shadow maps.
 uint32_t depth_mask()
 {
@@ -93,7 +101,7 @@ IDirect3DPixelShader9 *ps_host_shader()
     PixelShaderDef def = {};
     memcpy(&def, rs, 57 * 4);
     def.PSTextureModes = rs[XRS_PSTEXTUREMODES];
-    uint32_t cube = cube_mask();
+    uint32_t cube = cube_mask() | volume_mask() << 4;
     uint32_t depth = depth_mask();
     // The library fits the modes to the bound textures only for a shader with PS_GLOBALFLAGS_TEXMODE_ADJUST
     // (PSFinalCombinerConstants bit 8): SetPixelShader keeps that bit at device+0x78C (0x3C93AC) and FUN_003D0940,

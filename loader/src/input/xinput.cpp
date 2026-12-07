@@ -358,6 +358,7 @@ void read_press_file(uint32_t now_ms)
                     else if (k == "shadowpull") g_cfg.shadow_pull = atoi(line.c_str() + c + 1); // N times the pull (0 off)
                     else if (k == "edgemirror") g_cfg.edge_mirror = v;
                     else if (k == "vsdivide") g_cfg.vs_divide_fix = v;
+                    else if (k == "progw") g_cfg.vs_tex_w = v;
                     else if (k == "dumpvs") g_cfg.dump_vs_texmodes = (uint32_t)strtoul(line.c_str() + c + 1, nullptr, 16);
                     else if (k == "skipcaller") g_cfg.skip_caller = (uint32_t)strtoul(line.c_str() + c + 1, nullptr, 16);
                     else if (k == "pixwatch") {

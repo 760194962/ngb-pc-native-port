@@ -326,6 +326,10 @@ NTSTATUS open_common(const char *what, HANDLE *FileHandle, ACCESS_MASK access, X
         a &= ~WRITE_ACCESS;
         d = FILE_OPEN_;
         o &= ~OPT_DELETE_ON_CLOSE;
+        // A console's disc is read by one program; on a PC a second one (the game started twice, a virus scanner) may have the
+        // file open. Dead or Alive 3 opens loadfile.afs for itself alone (share 0) and takes its size without looking whether
+        // it could: refused, the copy to the hard disk waited for ever and the screen stayed black after the warning.
+        sh = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
     }
     if (o & (OPT_SYNC_ALERT | OPT_SYNC_NONALERT)) a |= SYNCHRONIZE; // NT requires it for synchronous handles
     // The Xbox kernel lets any handle query attributes (XAPI queries FileNetworkOpenInformation on

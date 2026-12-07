@@ -5,6 +5,7 @@
 #include "d3d/state.h"
 #include "kernel/kexports.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace xd3d {
@@ -112,7 +113,7 @@ static uint32_t init_pixel_container(PixelContainer *t, uint32_t Width, uint32_t
     uint32_t pitch, w, h;
     uint32_t last = texture_level_offset(t, cube ? 5 : 0, *Levels - 1, &pitch, &w, &h);
     uint32_t bytes = last + pitch * (fi.compressed ? (h + 3) / 4 : h);
-    if (volume) bytes *= Depth;
+    if (volume) bytes = last + (bytes - last) * std::max(1u, Depth >> (*Levels - 1)); // last counts the other levels' depths
     t->Data = xk::MmGetPhysicalAddress(alloc_data(bytes));
     return bytes;
 }

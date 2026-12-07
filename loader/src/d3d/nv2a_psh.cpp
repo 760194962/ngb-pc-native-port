@@ -96,7 +96,10 @@ std::string psh_to_hlsl(const PixelShaderDef &d, uint32_t tex_cube, uint32_t tex
          "float4 rectScale[4] : register(c23);\n"
          "sampler2D s2d0 : register(s0); sampler2D s2d1 : register(s1); sampler2D s2d2 : register(s2); sampler2D s2d3 : register(s3);\n"
          "samplerCUBE scu0 : register(s0); samplerCUBE scu1 : register(s1); samplerCUBE scu2 : register(s2); samplerCUBE scu3 : register(s3);\n"
-         "float4 zoff : register(c27);\n"
+         "float4 zoff : register(c27);\n";
+    for (int i = 0; i < 4; i++)
+        if ((tex_cube >> (4 + i)) & 1) s += "sampler3D s3d" + std::to_string(i) + " : register(s" + std::to_string(i) + ");\n";
+    s +=
          "struct PSIn { float4 v0 : COLOR0; float4 v1 : COLOR1; float4 tc0 : TEXCOORD0; float4 tc1 : TEXCOORD1;\n"
          "              float4 tc2 : TEXCOORD2; float4 tc3 : TEXCOORD3; float4 tc4 : TEXCOORD4;";
     s += depth_offset ? " float4 tc5 : TEXCOORD5; };\nfloat4 main(PSIn I, out float oDepth : DEPTH) : COLOR0 {\n"
@@ -127,7 +130,7 @@ std::string psh_to_hlsl(const PixelShaderDef &d, uint32_t tex_cube, uint32_t tex
         uint32_t dotmap = i ? (d.PSDotMapping >> (4 * (i - 1))) & 7 : 0;
         std::string tin = "t" + std::to_string(in_stage);
         std::string nin = dotmap == 0 ? tin + ".rgb" : "(" + tin + ".rgb * 2 - 1)";
-        bool cube = (tex_cube >> i) & 1;
+        bool cube = (tex_cube >> i) & 1, volume = (tex_cube >> (4 + i)) & 1;
         bool depth = (tex_depth >> i) & 1;
         switch (mode) {
         case 0: break; // NONE
@@ -185,6 +188,11 @@ std::string psh_to_hlsl(const PixelShaderDef &d, uint32_t tex_cube, uint32_t tex
                          i, i, i, i, i, i, mode == 2 ? ("clamp(tc[" + std::to_string(i) + "].z / w" + std::to_string(i) + ", 0, 16777215.0)").c_str() : "0",
                          cmp[shadow_func & 7], i);
                 s += bb;
+                break;
+            }
+            if (volume) {
+                snprintf(b, sizeof b, "  t%d = tex3D(s3d%d, tc[%d].xyz / (tc[%d].w == 0 ? 1 : tc[%d].w));\n", i, i, i, i, i);
+                s += b;
                 break;
             }
             snprintf(b, sizeof b, "  t%d = %s;\n", i,
@@ -251,7 +259,7 @@ std::string psh_to_hlsl(const PixelShaderDef &d, uint32_t tex_cube, uint32_t tex
                                 "].w, tc[" + std::to_string(i) + "].w)";
                 n = "reflect(-" + e + ", normalize(" + n + "))";
             }
-            snprintf(b, sizeof b, "  t%d = texCUBE(scu%d, %s);\n", i, i, n.c_str());
+            snprintf(b, sizeof b, volume ? "  t%d = tex3D(s3d%d, %s);\n" : "  t%d = texCUBE(scu%d, %s);\n", i, i, n.c_str());
             s += b;
             break;
         }
