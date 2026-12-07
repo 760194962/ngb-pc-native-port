@@ -10,6 +10,15 @@
 | 以前在 `black.ini` 里手动设了 `timer_vblank` | 保持你的设置，启动器不会再改它 |
 | 其他玩家 | 画面、速度、声音和存档都不变 |
 
+### 12 月 7 日重新打包
+
+发布当天换过一次包（版本号仍是 2.3.1.2，以 SHA-256 区分；早先下载的包可以照常用，不必换）。新包多了两处，玩法和画面不变：
+
+- 联网登录被 Insignia 拒绝时，日志 `black.log` 记下错误码（只有数字和名称，不记账号）。例如 `Kerberos error 12` 反复出现、
+  游戏说无法连接：这个 Xbox Live 账号多半已在别的主机上恢复过，这台电脑上的那份不再被接受。
+- 游戏启动硬盘上标题更新里的程序时，按光盘上的同名程序处理，不再退回仪表盘（忍龙里会不会走到没查）。
+- 测试：排行榜登录 Insignia 正常；性能（集显 Iris Xe，前后两个包交替各 2 次）黑之章开场演示游戏速度 93.50% 对 93.45%，平均帧时间 4.43 对 4.47 ms；2004 开场 99.85% 对 99.95%，2.29 对 2.33 ms。
+
 ### 改了什么
 
 1. **「固定游戏时钟」开关加回来了**（玩家要求）：在「开始游戏」页，开始按钮下方。游戏时钟固定为主机的 59.94 Hz，不对准屏幕刷新。
@@ -39,10 +48,10 @@
 ## 发布包
 
 - `ngb-hurricane-pc-2.3.1.2-win32.zip`
-- 大小：3,551,586 字节
-- SHA-256：`58fa95e38631a125a2d5857503b02712321982319eaca9447b2744421aca855d`
-- 符号包 `ngb-hurricane-pc-2.3.1.2-win32-symbols.zip`：20,656,532 字节
-- SHA-256：`7ee3f4a52ea36fdee4a5937d8962ce9c0dc32063c30f543ab82820d681978743`
+- 大小：3,556,625 字节
+- SHA-256：`1b318a966e37140982975ee45e749765cabc14b24bbbaad715cd898b2b1a4620`
+- 符号包 `ngb-hurricane-pc-2.3.1.2-win32-symbols.zip`：21,100,025 字节
+- SHA-256：`387085c454f4ae13c95652e487f5ea8413c55532486bd6bb77e05ea3dd0b6b93`
 
 作者：b站 哈雅布撒（QQ：2682557218）
 
@@ -61,6 +70,19 @@ An unofficial native Windows port of Ninja Gaiden Black (including the Hurricane
 | You want the old Fixed game clock switch | It is back on the Play page |
 | You set `timer_vblank` in `black.ini` by hand | Kept; the launcher no longer changes it |
 | Everyone else | Picture, speed, sound and saves unchanged |
+
+### Repacked on 7 December
+
+The package was replaced on the day it came out (still 2.3.1.2; tell them apart by SHA-256; the earlier one is fine to
+keep). Two additions, nothing in play or picture:
+
+- A sign-in Insignia refuses logs its error code in `black.log` (a number and its name, no account). `Kerberos error 12`
+  again and again with the game saying it cannot connect: that Xbox Live account was most likely recovered on another
+  console, and the copy on this PC is no longer taken.
+- A launch into a title update on the hard disk goes by the disc's program of that name instead of the dashboard (whether
+  Ninja Gaiden ever does it was not checked).
+- Tests: the leaderboards sign in to Insignia; performance (Iris Xe, the two packages alternated, 2 runs each): Black's
+  attract demo 93.50% against 93.45% game speed, 4.43 against 4.47 ms average frame; 2004's opening 99.85% against 99.95%, 2.29 against 2.33 ms.
 
 ### What changed
 
@@ -100,9 +122,9 @@ An unofficial native Windows port of Ninja Gaiden Black (including the Hurricane
 ## Package
 
 - `ngb-hurricane-pc-2.3.1.2-win32.zip`
-- Size: 3,551,586 bytes
-- SHA-256: `58fa95e38631a125a2d5857503b02712321982319eaca9447b2744421aca855d`
-- Symbols `ngb-hurricane-pc-2.3.1.2-win32-symbols.zip`: 20,656,532 bytes
-- SHA-256: `7ee3f4a52ea36fdee4a5937d8962ce9c0dc32063c30f543ab82820d681978743`
+- Size: 3,556,625 bytes
+- SHA-256: `1b318a966e37140982975ee45e749765cabc14b24bbbaad715cd898b2b1a4620`
+- Symbols `ngb-hurricane-pc-2.3.1.2-win32-symbols.zip`: 21,100,025 bytes
+- SHA-256: `387085c454f4ae13c95652e487f5ea8413c55532486bd6bb77e05ea3dd0b6b93`
 
 Author: 哈雅布撒 on Bilibili (QQ: 2682557218)

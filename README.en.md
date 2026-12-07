@@ -275,6 +275,9 @@ updating to a new version**: a new version drops the draw states learned locally
     64 MB contiguous memory are no longer checked with Windows each time.
 - Performance (Iris Xe, empty cache, 2.3.1.1 and 2.3.1.2 alternated, 2 runs each): Black's attract demo at 93.70% against 93.70% game speed,
   4.33 against 4.31 ms average frame time; 2004's opening at 100% against 100%, 2.30 against 2.24 ms.
+- **Repacked on 7 December** (same version): a refused sign-in logs its error code (`Kerberos error 12` again and again =
+  the account was most likely recovered on another console); a launch into a title update on the hard disk goes by the
+  disc's program of that name instead of the dashboard.
 
 ### 2.3.1.1: Ninja Gaiden (2004)'s load meter
 
