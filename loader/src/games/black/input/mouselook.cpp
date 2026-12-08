@@ -22,7 +22,7 @@
 // them: rate = angle / (speed * frame time), deflection = rate ^ (1 / curve exponent +0xC8), clamped to 1 and
 // smoothed a little. +0xD8 has the yaw rate's sign, +0xDC the opposite of the pitch rate's (as the game
 // stores it). Later readers in the frame are the weapon sway; the values are rebuilt from the pad next frame.
-#include "input/mouselook.h"
+#include "games/black/input/mouselook.h"
 
 #include "common.h"
 

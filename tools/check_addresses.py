@@ -6,10 +6,9 @@ every program runs, they read or patch whatever lies there in another game: the 
 2004) and the "game code" range of two diagnostics (BLACK's for Ninja Gaiden Black) were that.
 
 This lists every number in the range of an Xbox game's image (0x10000-0xE80000) written as an address (eight digits as
-0x002D12E4, cast to a pointer, or compared with; not a round size or mask) in the code of loader/src, leaving out comments, table entries and the files that are one game's own (GAME_FILES,
-until docs/33 stage 2 moves them into games/). Exit status 1 when any is found that is not in ALLOWED.
+0x002D12E4, cast to a pointer, or compared with; not a round size or mask) in the code of loader/src, leaving out comments, table entries and games/, where each game's own files are. Exit status 1 when any is found that is not in ALLOWED.
 
-Usage: python -I tools/check_addresses.py [--all]   (--all also lists the game files' addresses, by file)
+Usage: python -I tools/check_addresses.py [--all]   (--all also counts those in games/, by file)
 """
 import os
 import re
@@ -17,16 +16,9 @@ import sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'loader', 'src')
 
-# One game's own code: runs only for it (game_features.cpp Patches, or a game check where it is called)
-GAME_FILES = {
-    # BLACK (Patches::black)
-    'timing.cpp', 'fov.cpp', 'input/mouselook.cpp', 'input/autoaim.cpp', 'input/bindings.cpp', 'input/movies.cpp',
-    'fe/calls.cpp', 'fe/vars.cpp', 'fe/pages.cpp', 'fe/apt.cpp', 'fe/bind_list.cpp', 'fe/pause_ui.cpp', 'fe/pc_settings.cpp',
-    # Ninja Gaiden Black
-    'ngb_exitmenu.cpp', 'ngb_livedash.cpp', 'ngb_aspect.cpp', 'ngb_cpu_textures.cpp', 'ngb_sound_boot.cpp', 'ngb/d3d_ngb.cpp',
-    # Ninja Gaiden 2004
-    'ng04_exitmenu.cpp',
-}
+# One game's own code (games/<game>/: docs/33 stage 2), installed only for it (game_features.cpp Patches, main.cpp) or
+# called behind a check of the game
+GAME_DIR = 'games/'
 # Tables and profiles: addresses are what they hold
 TABLE_FILES = {'build_profile.h', 'game_load.cpp'}
 TABLE_DIRS = ('auxtab/',)
@@ -68,13 +60,13 @@ for dirpath, _, files in os.walk(ROOT):
                 before = line[:m.start()]
                 if not (len(m.group(1)) == 8 or re.search(r'\(uintptr_t\)\s*$', before) or re.search(r'[<>]=?\s*$', before)):
                     continue  # a constant (DSP coefficients, register numbers)
-                if rel in GAME_FILES:
+                if rel.startswith(GAME_DIR):
                     by_game_file[rel] = by_game_file.get(rel, 0) + 1
                 elif (rel, m.group(0).lower()) not in ALLOWED:
                     found.append('%s:%d: %s' % (rel, n, line.strip()[:110]))
 
 if '--all' in sys.argv:
-    print('in one game\'s own files (docs/33 stage 2 moves them into games/):')
+    print('in games/ (each game\'s own files):')
     for f, c in sorted(by_game_file.items(), key=lambda x: -x[1]):
         print('  %4d  %s' % (c, f))
 print('game addresses in shared code: %d' % len(found))

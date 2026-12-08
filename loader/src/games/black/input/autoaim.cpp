@@ -13,7 +13,7 @@
 //
 // The patch puts a check at the entry of FUN_001d1e40: when auto-aim is off it returns at once, so the
 // rates keep only the stick's share. The flag is read on every call, so the menu switches it live.
-#include "input/autoaim.h"
+#include "games/black/input/autoaim.h"
 
 #include "common.h"
 

@@ -3691,7 +3691,7 @@ const Hle *hle_device_table(size_t *count)
 
 // Ninja Gaiden Black x2.1: the same functions at the game's addresses and LTCG conventions (tools/gen_ngb_hle.py).
 static const Hle kNgbTable[] = {
-#include "ngb/device_table.inc"
+#include "games/ngb/device_table.inc"
 };
 
 const Hle *hle_device_table_ngb(size_t *count)

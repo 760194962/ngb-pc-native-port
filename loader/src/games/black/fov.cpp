@@ -17,7 +17,7 @@
 // list's draws, and the translated vertex shaders scale their clip-space x/y (fov_viewmodel_scale, constant c200)
 // so they project as with the game's own FOV (70 / zoom); depth stays, so clipping and sorting do not change.
 // The muzzle flash is not on the gun in the original either: it sits on the aim line near the screen centre.
-#include "fov.h"
+#include "games/black/fov.h"
 
 #include "common.h"
 

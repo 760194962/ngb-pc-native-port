@@ -40,13 +40,13 @@ const LibFunc kXpp[] = {
 #include "xpp_functions.inc"
 };
 const LibFunc kNgbD3D[] = {
-#include "ngb/d3d_functions.inc"
+#include "games/ngb/d3d_functions.inc"
 };
 const LibFunc kNgbDSound[] = {
-#include "ngb/dsound_functions.inc"
+#include "games/ngb/dsound_functions.inc"
 };
 const LibFunc kNgbXpp[] = {
-#include "ngb/xpp_functions.inc"
+#include "games/ngb/xpp_functions.inc"
 };
 struct AuxFuncs {
     const char *xbe;

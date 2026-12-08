@@ -16,7 +16,7 @@
 #include "d3d/pushbuf.h"
 #include "d3d/state.h"
 #include "d3d/vshader.h"
-#include "fov.h"
+#include "games/black/fov.h"
 #include "image.h"
 #include "kernel/xboxkrnl.h"
 #include "perf.h"
@@ -3977,7 +3977,7 @@ const Hle *hle_draw_table(size_t *count)
 }
 
 static const Hle kNgbTable[] = { // Ninja Gaiden Black x2.1 (tools/gen_ngb_hle.py)
-#include "ngb/draw_table.inc"
+#include "games/ngb/draw_table.inc"
 };
 
 const Hle *hle_draw_table_ngb(size_t *count)

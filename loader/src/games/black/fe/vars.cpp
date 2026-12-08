@@ -17,7 +17,7 @@
 // so the port keeps to what it uses: the strings go in +0x13A8, which the game hardly uses (9 of 112 slots at most in a
 // run to the first mission), not in +0x2DF4, which the game fills to the last slot at the main menu. Each holds a reference of its own, so
 // it outlasts the pages, and is put back whenever the game has cleared it.
-#include "fe/vars.h"
+#include "games/black/fe/vars.h"
 
 #include "common.h"
 

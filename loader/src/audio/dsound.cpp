@@ -1773,7 +1773,7 @@ HRESULT __stdcall IDirectSound_Stub3(void *p, uint32_t a, uint32_t b)
 
 // Ninja Gaiden Black x2.1 (tools/gen_ngb_hle.py): the same DSOUND 5849 build at the game's addresses, plus the above.
 static const xd3d::Hle kNgbTable[] = {
-#include "ngb/dsound_table.inc"
+#include "games/ngb/dsound_table.inc"
     H(0x0037b830, IDirectSoundBuffer_Lock, "s s s s s s s s", true),
     H(0x0037a95d, IDirectSoundBuffer_Unlock, "s s s s s", true),
     H(0x0037b77c, IDirectSoundBuffer_Stop, "s", true),

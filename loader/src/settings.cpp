@@ -1,7 +1,7 @@
 #include "settings.h"
 
 #include "common.h"
-#include "input/bindings.h"
+#include "games/black/input/bindings.h"
 #include "input/padkeys.h"
 
 #include <algorithm>

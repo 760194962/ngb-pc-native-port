@@ -12,7 +12,7 @@
 // clip actions, each stream front to back with function bodies inline. The files number their items 0..n-1 in that
 // order, one constant each, so build() renumbers every item by its place in the walk and writes the constant table
 // in that order. No structure may be shared by two pointers (each is relocated once per pointer).
-#include "fe/apt.h"
+#include "games/black/fe/apt.h"
 
 #include <algorithm>
 #include <cstring>

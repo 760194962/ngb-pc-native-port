@@ -14,11 +14,11 @@
 #include "d3d/draw.h"
 #include "d3d/host.h"
 #include "d3d/perfhud.h"
-#include "input/bindings.h"
+#include "games/black/input/bindings.h"
 #include "input/padkeys.h"
 #include "input/mouse.h"
-#include "input/mouselook.h"
-#include "input/movies.h"
+#include "games/black/input/mouselook.h"
+#include "games/black/input/movies.h"
 #include "input/sdlpad.h"
 
 #include <algorithm>

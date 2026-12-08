@@ -39,29 +39,29 @@ add_library(blackrt SHARED
   src/image.cpp
   src/xthread.cpp
   src/hooks.cpp
-  src/timing.cpp
+  src/games/black/timing.cpp
   src/game_load.cpp
-  src/fov.cpp
-  src/ngb_aspect.cpp
-  src/ngb_exitmenu.cpp
-  src/ng04_exitmenu.cpp
-  src/ngb_livedash.cpp
-  src/ngb_cpu_textures.cpp
-  src/ngb_sound_boot.cpp
-  src/fe/calls.cpp
-  src/fe/vars.cpp
-  src/fe/pc_settings.cpp
-  src/fe/apt.cpp
-  src/fe/pages.cpp
-  src/fe/bind_list.cpp
-  src/fe/pause_ui.cpp
-  src/input/mouselook.cpp
-  src/input/autoaim.cpp
-  src/input/bindings.cpp
+  src/games/black/fov.cpp
+  src/games/ngb/ngb_aspect.cpp
+  src/games/ngb/ngb_exitmenu.cpp
+  src/games/ng04/ng04_exitmenu.cpp
+  src/games/ninja_gaiden/ngb_livedash.cpp
+  src/games/ninja_gaiden/ngb_cpu_textures.cpp
+  src/games/ninja_gaiden/ngb_sound_boot.cpp
+  src/games/black/fe/calls.cpp
+  src/games/black/fe/vars.cpp
+  src/games/black/fe/pc_settings.cpp
+  src/games/black/fe/apt.cpp
+  src/games/black/fe/pages.cpp
+  src/games/black/fe/bind_list.cpp
+  src/games/black/fe/pause_ui.cpp
+  src/games/black/input/mouselook.cpp
+  src/games/black/input/autoaim.cpp
+  src/games/black/input/bindings.cpp
   src/input/keynames.cpp
   src/input/padkeys.cpp
   src/input/mouse.cpp
-  src/input/movies.cpp
+  src/games/black/input/movies.cpp
   src/audio/ep_surround.cpp
   src/audio/gp_effects.cpp
   src/audio/hrtf.cpp
@@ -91,7 +91,7 @@ add_library(blackrt SHARED
   src/net/dashfonts.cpp
   src/fiber.cpp
   src/kernel/k_content.cpp
-  src/ngb/d3d_ngb.cpp
+  src/games/ngb/d3d_ngb.cpp
   src/d3d/dispatch.cpp
   src/d3d/device.cpp
   src/d3d/frame_clock.cpp

@@ -8,7 +8,7 @@
 // front end "FmvHasFinished" whenever the player is idle, so a stopped movie continues exactly like one that ended.
 // Here a press of A, START or Enter during a movie that does not loop stops it, unless the game reacted to the press
 // itself within 10 frames (a movie it already lets you skip moves on to the next one, which is not stopped again).
-#include "input/movies.h"
+#include "games/black/input/movies.h"
 #include "game_features.h"
 
 #include "build_profile.h"

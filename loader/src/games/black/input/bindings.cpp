@@ -16,12 +16,12 @@
 // waits for the pad (PRESS A TO CONTINUE after a hint, START to skip the mission's intro text): there Enter is A or
 // START (see apply). A key held across a switch between play and menus is ignored until it is released (a press that
 // starts play must not also act in it).
-#include "input/bindings.h"
+#include "games/black/input/bindings.h"
 
 #include "common.h"
 #include "input/keynames.h"
 #include "input/mouse.h"
-#include "input/mouselook.h"
+#include "games/black/input/mouselook.h"
 #include "settings.h"
 
 #include <algorithm>

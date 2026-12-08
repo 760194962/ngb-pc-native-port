@@ -6,11 +6,11 @@
 // nothing below) and forwards the input to the row that has the focus afterwards, so up on the top row or down on the
 // bottom one without a move scrolls the list. Left / right choose the key (shown in brackets), select waits for a
 // key for it (bindings::capture_start; Esc cancels, Delete clears).
-#include "fe/bind_list.h"
+#include "games/black/fe/bind_list.h"
 
 #include "common.h"
-#include "fe/vars.h"
-#include "input/bindings.h"
+#include "games/black/fe/vars.h"
+#include "games/black/input/bindings.h"
 #include "settings.h"
 
 #include <algorithm>

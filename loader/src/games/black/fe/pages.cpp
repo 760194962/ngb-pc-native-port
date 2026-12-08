@@ -19,14 +19,14 @@
 // (fe/pause_ui.cpp); see "pause menu" below.
 // Captions are literal text: the game's text provider (FUN_001184D0) shows a text field's variable string as it is
 // unless it starts with '$' (localized), '&' (a value) or '#'.
-#include "fe/pages.h"
+#include "games/black/fe/pages.h"
 
 #include "common.h"
-#include "fe/apt.h"
-#include "fe/bind_list.h"
-#include "fe/pause_ui.h"
-#include "fe/pc_settings.h"
-#include "fe/vars.h"
+#include "games/black/fe/apt.h"
+#include "games/black/fe/bind_list.h"
+#include "games/black/fe/pause_ui.h"
+#include "games/black/fe/pc_settings.h"
+#include "games/black/fe/vars.h"
 
 #include <algorithm>
 #include <cstdlib>

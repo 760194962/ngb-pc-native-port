@@ -10,12 +10,12 @@
 // A row's list object reports inputs 1-5 as PCRow(row, input, MyMenu.MovedCursor): left / right change a setting,
 // select opens a screen or waits for a key, up / down at the ends scroll the key list (fe/bind_list.cpp).
 // The settings that apply at the next start (aspect ratio, frame rate) are on the main menu's pages only.
-#include "fe/pause_ui.h"
+#include "games/black/fe/pause_ui.h"
 
 #include "common.h"
-#include "fe/bind_list.h"
-#include "fe/pc_settings.h"
-#include "fe/vars.h"
+#include "games/black/fe/bind_list.h"
+#include "games/black/fe/pc_settings.h"
+#include "games/black/fe/vars.h"
 
 #include <algorithm>
 #include <cmath>

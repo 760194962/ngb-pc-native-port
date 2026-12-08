@@ -6,7 +6,7 @@ function boundaries + XbSymbolDatabase and ngbrecomp names, see docs/02) and one
 Output holds addresses, sizes and symbol names only, no game code; valid for the build whose SHA-256 is in
 src/build_profile.h (kProfileNgbHurricaneX21).
 
-Usage: python -I tools/gen_ngb_tables.py <functions_x21.csv> loader/src/ngb
+Usage: python -I tools/gen_ngb_tables.py <functions_x21.csv> loader/src/games/ngb
 """
 import csv
 import os

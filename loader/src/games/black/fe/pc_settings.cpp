@@ -2,15 +2,15 @@
 // "PCChange(row, -1 / +1)" from their list boxes and "PCSlider<row>(0-100)" from their sliders). Each row is a list of choices: the current one is found from
 // g_cfg, a step applies the next one and saves black.ini. Aspect ratio and frame rate are
 // read by the game at boot: a new choice is saved for the next run and shown with "NEXT START" until then.
-#include "fe/pc_settings.h"
+#include "games/black/fe/pc_settings.h"
 
 #include "common.h"
 #include "d3d/device.h"
 #include "d3d/host.h"
-#include "fe/bind_list.h"
-#include "fe/vars.h"
-#include "fov.h"
-#include "input/autoaim.h"
+#include "games/black/fe/bind_list.h"
+#include "games/black/fe/vars.h"
+#include "games/black/fov.h"
+#include "games/black/input/autoaim.h"
 #include "settings.h"
 
 #include <algorithm>

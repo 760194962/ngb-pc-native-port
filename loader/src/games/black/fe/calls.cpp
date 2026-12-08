@@ -8,15 +8,15 @@
 // per page by FUN_00112FC0), calls fn(parameter 1) (cdecl) and clears the trigger and the strings; an unknown name is
 // dropped. A thunk at the dispatcher's entry shows every call to the port first: names starting with "PC" are the
 // port's own (handled and cleared here), the others go on to the game and are logged.
-#include "fe/calls.h"
+#include "games/black/fe/calls.h"
 
 #include "common.h"
 #include "d3d/host.h"
-#include "fe/bind_list.h"
-#include "fe/pause_ui.h"
-#include "fe/pc_settings.h"
-#include "input/bindings.h"
-#include "fe/vars.h"
+#include "games/black/fe/bind_list.h"
+#include "games/black/fe/pause_ui.h"
+#include "games/black/fe/pc_settings.h"
+#include "games/black/input/bindings.h"
+#include "games/black/fe/vars.h"
 
 #include <cstdlib>
 #include <cstring>

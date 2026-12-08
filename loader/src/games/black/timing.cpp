@@ -4,7 +4,7 @@
 // times in seconds (fades, blur ramps) ran several times too fast. These patches return a 733.33 MHz
 // counter derived from the host performance counter instead. The game's calibrated timer (FUN_00180c00,
 // which measures raw `rdtsc` against QueryPerformanceCounter) then calibrates itself correctly.
-#include "timing.h"
+#include "games/black/timing.h"
 
 #include "common.h"
 
