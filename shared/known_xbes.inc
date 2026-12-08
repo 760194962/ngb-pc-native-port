@@ -24,6 +24,10 @@ X("5fa3997b0d518a9db3867ca6ae2942c99e5349fd138f536ff56772e1a0202200", "default.x
 X("667b6c04e0952ebf39848ea59ab8f8457ae3136c3d115f268557d861eeade6ce", "default.xbe", E_JK, Main, kProfileNgbJapanKorea)
 X("476d4287c42b5489161c8ee9d205deb9aa7ab2db4a4e1206baca82a841ab2dd5", "NinjaTomoe.xbe", E_JK, Bundled, kProfileNinjaTomoeRetail)
 X("e70093e0c7fa0c61b2da996323a7407b017eebbb49a94135d6149cf4ced88955", "NinjaTrilogy.xbe", E_JK, Bundled, kProfileNinjaTrilogyRetail)
+// the European release: compiled anew (its own profile and tables); its arcade programs are the US ones signed for it
+X("b61f6eb5fba029aa39a688c6300661c35d69d618afd1c7b6a1573f989480d618", "default.xbe", E_EU, Main, kProfileNgbEurope)
+X("723083bc1d933e70578c52959589b7b4c50640d0090a0fffc6c454abcbc3c628", "NinjaTomoe.xbe", E_EU, Bundled, kProfileNinjaTomoeRetail)
+X("2957569a1bbac8fbd4bd6a6f643bb9d60351827e397ba9718e3119f035b582be", "NinjaTrilogy.xbe", E_EU, Bundled, kProfileNinjaTrilogyRetail)
 // the arcade Ninja Gaiden (Japanese, US): in every edition; the original's or as signed on retail discs
 X("2aff93ad098b3b5762d294d9c17a44c36d04bfa31843e413cf5e2963f14282ff", "NinjaTomoe.xbe", E_NGB_US_BASED, Bundled, kProfileNinjaTomoe)
 X("8d761be1789bb9d000d561debab5bb6c8d7be376d7dec452f6020043e0b653f8", "NinjaTomoe.xbe", E_NGB_US_BASED, Bundled, kProfileNinjaTomoeRetail)

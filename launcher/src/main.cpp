@@ -385,7 +385,8 @@ Str checked_text(install::Edition e)
         Str text;
     } kChecked[] = {{install::Edition::X21, Str::GameChecked},           {install::Edition::X21Jp, Str::GameCheckedJp},
                     {install::Edition::BasicX2, Str::GameCheckedBasic},  {install::Edition::Us, Str::GameCheckedUs},
-                    {install::Edition::JapanKorea, Str::GameCheckedJk}, {install::Edition::Ng04, Str::GameCheckedNg04}};
+                    {install::Edition::JapanKorea, Str::GameCheckedJk}, {install::Edition::Europe, Str::GameCheckedEu},
+                    {install::Edition::Ng04, Str::GameCheckedNg04}};
     for (const auto &c : kChecked)
         if (c.edition == e) return c.text;
     return Str::GameChecked;

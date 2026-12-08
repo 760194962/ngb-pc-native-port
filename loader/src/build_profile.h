@@ -74,6 +74,10 @@ struct BuildProfile {
     const LoadMeter *load_meter = nullptr; // the engine's load meter (game_load.cpp); nullptr: none
     uint32_t aspect_const = 0;             // the game's 16/9 float (ngb_aspect.cpp: other widescreen shapes); 0: 16:9 only
     const Wide2D *wide2d = nullptr;        // its 2D that keeps the 16:9 shape when wider (draw.cpp); nullptr: none known
+    // Ninja Gaiden Black: its game code at the US release's addresses (that release and the builds patched from it), so the
+    // patches written for those addresses apply (game_features.cpp: the EXIT GAME row, the Live boxes). The European
+    // release is compiled anew: every address moved, false until those patches have its addresses too.
+    bool us_code = false;
 };
 
 // BLACK (Criterion, NTSC-U): numbers from black-pc NOTES.md.
@@ -113,7 +117,7 @@ constexpr BuildProfile ngb_family(const char *name, int fs_patch_count, const wc
             {{0x4162C0, 0x4162CC}, {0x4162D0, 0x41634C}, {0x416350, 0x416368}},
             {"D3D", "DSOUND", "XPP", nullptr},
             0x003D9694, 0x0032A293, 0x0045E84C, kNgbRdtscSites, 6, 0x00376E44, nullptr, title, chinese, &kLoadMeterNgb,
-            0x00414AF8, &kWide2DNgb};
+            0x00414AF8, &kWide2DNgb, true};
 }
 
 // The user's Hurricane edition, Chinese / English: the port's own target. "Ninja Gaiden Black·Hurricane[中英文版]" (the
@@ -142,6 +146,24 @@ inline const BuildProfile kProfileNgbUsRetail = ngb_family(
 // again for region 2 (certificate version 4): its code, sections and addresses byte for byte the US release's, as are
 // its two arcade programs' and all its game files. Menus in English; Japanese with the console's language.
 inline const BuildProfile kProfileNgbJapanKorea = ngb_family("NINJA GAIDEN BLACK NTSC-J (Japan, Korea)", 41, L"Ninja Gaiden Black", false);
+
+// The European release (Redump "Ninja Gaiden Black (Europe) (En,Fr,De,Es,It)", the user's; project/docs/13): the same source
+// compiled again on 2005-09-02 with five languages, its functions in the same order but every address moved (.text grew
+// 0x26C0 bytes, the libraries are x2.1's moved by that, .data by 0x1B720 and more inside). Its HLE tables are x2.1's
+// carried over by matching code (tools/gen_aux_tables.py "EU": all 145 entries); the addresses below likewise
+// (tools/map_profile.py: each paired with x2.1's and checked against the bytes: the rdtsc sites are 0F 31, the init
+// tables hold the paired functions, the 16/9 float and the gamepad descriptor the same bytes; the menu routine's end is
+// its start + 0xEA, the same 234 bytes in both). us_code false: the EXIT GAME row and the Live boxes are not installed.
+inline const uint32_t kNgbEuRdtscSites[] = {0x0030F08F, 0x0030F0F1, 0x003106B0, 0x003108D4, 0x00310BDE, 0x00379504};
+inline constexpr LoadMeter kLoadMeterNgbEu = {0x00D4CC80, 0x00D4CC90, 0x00D4CC98, 0x003106B0};
+inline constexpr Wide2D kWide2DNgbEu = {0x003201FC, 0x0013A846, 0x002242A0, 0x0022438A};
+inline const BuildProfile kProfileNgbEurope = {
+    "NINJA GAIDEN BLACK PAL (Europe)", 0x5443000D, 41, Game::NinjaGaidenBlack, Program::Main,
+    {{0x4319E0, 0x4319EC}, {0x4319F0, 0x431A6C}, {0x431A70, 0x431A88}},
+    {"D3D", "DSOUND", "XPP", nullptr},
+    0x003DBD54, 0x0032C963, 0x00489A6C, kNgbEuRdtscSites, 6, 0x00379504, "EU", L"Ninja Gaiden Black", false, &kLoadMeterNgbEu,
+    0x004301C8, &kWide2DNgbEu, false,
+};
 
 // The user's Hurricane edition, Japanese / English (vb-jp-x2.1): x2.1's gameplay changes without the translation.
 inline const BuildProfile kProfileNgbHurricaneJp = ngb_family(
