@@ -15,6 +15,10 @@ $root = Split-Path -Parent $PSScriptRoot
 $prefs = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path -LiteralPath $Out).Path
+# the games run from another folder: every path made absolute here
+$Old, $New, $Bin, $Games = @($Old, $New, $Bin, $Games) | ForEach-Object { (Resolve-Path -LiteralPath $_).Path }
+if ($BlackHdd) { $BlackHdd = (Resolve-Path -LiteralPath $BlackHdd).Path }
+if ($Ng04Hdd) { $Ng04Hdd = (Resolve-Path -LiteralPath $Ng04Hdd).Path }
 function Remote-Cpu { (@(Get-Process | Where-Object { $_.ProcessName -match 'AweSun|SunloginClient|TeamViewer|ToDesk' } | ForEach-Object { [math]::Round($_.CPU, 1) }) -join '/') }
 
 function Run-One($tag, $side, $exeName, $xbe, $hdd, $sec) {

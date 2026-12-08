@@ -15,6 +15,11 @@ param([Parameter(Mandatory = $true)][string]$Bin, [string]$Games, [string]$Ng04U
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $Bin = (Resolve-Path -LiteralPath $Bin).Path
+# the games run from another folder: every path made absolute here
+if ($Games) { $Games = (Resolve-Path -LiteralPath $Games).Path }
+if ($Ng04UpdateHdd) { $Ng04UpdateHdd = (Resolve-Path -LiteralPath $Ng04UpdateHdd).Path }
+if ($LauncherBaseline) { $LauncherBaseline = (Resolve-Path -LiteralPath $LauncherBaseline).Path }
+if ($SaveLauncher) { $SaveLauncher = [IO.Path]::GetFullPath((Join-Path (Get-Location).Path $SaveLauncher)) }
 if (-not $Games -and -not $NoGames) { throw 'name the unpacked games with -Games <folder>, or say -NoGames to leave the game checks out' }
 # On the project's drive, not C:
 $work = "$root\dist\_checks-$PID"
@@ -25,7 +30,10 @@ try {
     & python -I "$root\tools\check_launcher_hits.py" "$root\launcher\src\main.cpp"
     if ($LASTEXITCODE) { throw 'the launcher has a click area nothing handles' }
 
-    # 2: a copy of the launcher in a folder of its own (it writes launcher.ini beside itself)
+    # 2: a copy of the launcher in a folder of its own (it writes launcher.ini beside itself). A game program running
+    # anywhere adds "the game is running" to the settings pages, so the pictures would not compare: refused then.
+    $running = @(Get-Process | Where-Object { $_.ProcessName -match '^Ninja Gaiden' })
+    if ($running) { throw "a game program is running ($(($running | ForEach-Object ProcessName) -join ', ')): close it first, the launcher's pages show it" }
     $l = "$work\launcher"
     New-Item -ItemType Directory -Force $l | Out-Null
     Copy-Item -LiteralPath "$Bin\Ninja Gaiden Black&2004 PC Launcher.exe" $l
