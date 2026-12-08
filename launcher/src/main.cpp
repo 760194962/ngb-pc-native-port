@@ -3767,6 +3767,16 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
             fflush(stdout);
             return ok ? 0 : 1;
         }
+        if (!wcscmp(argv[i], L"--check-game") && i + 2 < argc) { // tests: DIR OUT, what install::check_game makes of DIR
+            std::wstring detail;
+            install::Edition ed = install::Edition::None;
+            const bool ok = install::check_game(argv[i + 1], &detail, &ed);
+            FILE *f = nullptr;
+            if (_wfopen_s(&f, argv[i + 2], L"w, ccs=UTF-8") || !f) return 1;
+            fwprintf(f, L"%d %d %ls\n", ok ? 1 : 0, (int)ed, detail.c_str());
+            fclose(f);
+            return 0;
+        }
         if (!wcscmp(argv[i], L"--extract") && i + 2 < argc) {
             if (AttachConsole(ATTACH_PARENT_PROCESS)) freopen("CONOUT$", "w", stdout);
             install::Progress pr;
