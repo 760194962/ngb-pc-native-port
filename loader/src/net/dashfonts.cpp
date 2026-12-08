@@ -419,7 +419,7 @@ bool updater_signed_sources(const std::wstring &game_dir, const std::wstring &ca
         const wchar_t *name;
         const char *sha256; // the disc's file
         uint32_t offset;    // file offset of the byte
-        const char *signed_sha256; // the same file as signed (Redump's "Ninja Gaiden (USA, Asia)": build_profile.h kProfileAliases)
+        const char *signed_sha256; // the same file as signed (Redump's "Ninja Gaiden (USA, Asia)": shared/known_xbes.inc)
     };
     const Fix fixes[] = {
         {L"default.xbe", "bea2a85eea7e6e0ba6c3e201966a46b24b27e25b3307a29bc3de5b4254791308", 0x2F9D10,

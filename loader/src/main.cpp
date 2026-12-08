@@ -780,7 +780,7 @@ int run(void *reserve, unsigned reserve_size)
     // disc's own program does (the user, 2026-10-31). The disc stays D: either way. The same for the disc's
     // downloader.xbe (Xbox Live "NEW NOTICE!"): the update carries a newer one (1.06.04), and Xbox Live (Insignia) turns
     // the disc's away with "update required" (r755).
-    const BuildProfile *as = build_profile_for(hash.c_str()); // the disc's file or the Redump one (kProfileAliases)
+    const BuildProfile *as = build_profile_for(hash.c_str()); // the disc's file or the Redump one (shared/known_xbes.inc)
     const BuildProfile *disc_prog = as == &kProfileNg04Disc         ? &kProfileNg04Tu
                                     : as == &kProfileNg04Downloader ? &kProfileNg04DownloaderTu
                                                                     : nullptr;
@@ -789,7 +789,7 @@ int run(void *reserve, unsigned reserve_size)
         std::wstring tu = host_full_path(g_cfg.hdd_dir) + L"\\Partition1\\TDATA\\54430003\\$u\\" + file;
         Xbe update;
         std::string why;
-        if (update.load(tu, why) && sha256_hex(update.data) == disc_prog->sha256) {
+        if (update.load(tu, why) && build_profile_for(sha256_hex(update.data).c_str()) == disc_prog) {
             logf("xbe: Ninja Gaiden 2004's disc program 1.02.04; the title update on the hard disk runs instead (%s)", narrow(tu).c_str());
             g_xbe = std::move(update);
             g_cfg.xbe_path = tu;
@@ -806,7 +806,7 @@ int run(void *reserve, unsigned reserve_size)
     logc("xbe: sha256 %s (%s)", hash.c_str(), profile ? profile->name : "UNKNOWN build");
     if (!known_build && !g_cfg.force) {
         std::string known;
-        for (const BuildProfile *p : kProfiles) known += std::string("\n  ") + p->name + ": " + p->sha256;
+        for (const auto &k : kKnownXbes) known += std::string("\n  ") + k.profile->name + ": " + k.sha256;
         startup_error("This default.xbe is not a build the port supports (its SHA-256 is " + hash + "). Supported:" + known +
                       "\nThe port's address tables are for those builds only; --force tries anyway.");
         return 1;

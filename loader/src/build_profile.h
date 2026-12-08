@@ -54,8 +54,7 @@ enum class Program : uint8_t {
 };
 
 struct BuildProfile {
-    const char *name;          // shown in the log and in the "wrong build" message
-    const char *sha256;        // of default.xbe, lower-case hex
+    const char *name;          // shown in the log and in the "wrong build" message (the programs it runs: shared/known_xbes.inc)
     uint32_t title_id;
     int fs_patch_count;        // expected fs:[0x04/0x20/0x24/0x28/0x58] rewrites (xthread.cpp)
     Game game;
@@ -80,7 +79,6 @@ struct BuildProfile {
 // BLACK (Criterion, NTSC-U): numbers from black-pc NOTES.md.
 inline const BuildProfile kProfileBlack = {
     "BLACK NTSC-U",
-    "df2739c372d254a90aeeccf5971d12097f22d89fbb90db021fda96dd4deb68f6",
     0x45410083,
     34,
     Game::Black, Program::Main,
@@ -109,9 +107,9 @@ inline const uint32_t kNgbRdtscSites[] = {0x0030CA3F, 0x0030CAA1, 0x0030E060, 0x
 
 // Ninja Gaiden Black and the builds patched from it: everything but the name, the hash, the fs site count (a patch's
 // added HANZI section is code too), the window title and whether it has Chinese is the US release's.
-constexpr BuildProfile ngb_family(const char *name, const char *sha256, int fs_patch_count, const wchar_t *title, bool chinese)
+constexpr BuildProfile ngb_family(const char *name, int fs_patch_count, const wchar_t *title, bool chinese)
 {
-    return {name, sha256, 0x5443000D, fs_patch_count, Game::NinjaGaidenBlack, Program::Main,
+    return {name, 0x5443000D, fs_patch_count, Game::NinjaGaidenBlack, Program::Main,
             {{0x4162C0, 0x4162CC}, {0x4162D0, 0x41634C}, {0x416350, 0x416368}},
             {"D3D", "DSOUND", "XPP", nullptr},
             0x003D9694, 0x0032A293, 0x0045E84C, kNgbRdtscSites, 6, 0x00376E44, nullptr, title, chinese, &kLoadMeterNgb,
@@ -121,7 +119,7 @@ constexpr BuildProfile ngb_family(const char *name, const char *sha256, int fs_p
 // The user's Hurricane edition, Chinese / English: the port's own target. "Ninja Gaiden Black·Hurricane[中英文版]" (the
 // user's name, 2026-10-22: no "X21" in the names).
 inline const BuildProfile kProfileNgbHurricaneX21 = ngb_family(
-    "NINJA GAIDEN BLACK Hurricane vb-zh-x2.1", "aa3c5bec2923f83ccb37fe6a63ea5516b26d477b53c679a1620d19e4a8e4e8f6", 41,
+    "NINJA GAIDEN BLACK Hurricane vb-zh-x2.1", 41,
     L"Ninja Gaiden Black\u00B7Hurricane[\u4E2D\u82F1\u6587\u7248]", true);
 
 // NINJA GAIDEN BLACK NTSC-U, the original retail release (title 5443000D, version 5, XBE 2005-08-31), which every
@@ -130,25 +128,25 @@ inline const BuildProfile kProfileNgbHurricaneX21 = ngb_family(
 // the Japanese x2.1's in 341 at 61, the basic x2's in 153 at 31; none of them at an address the port uses (scratchpad
 // xbe_hits.py, 2026-10-31). So x2.1's tables and patches hold for all four. Only English on its menus.
 inline const BuildProfile kProfileNgbUs = ngb_family(
-    "NINJA GAIDEN BLACK NTSC-U", "df1d2af0154d771f42b77ec4df03a862417ac457ff0d39fec846c40cb55ffbda", 41,
+    "NINJA GAIDEN BLACK NTSC-U", 41,
     L"Ninja Gaiden Black", false);
 
 // The same US release as Redump / extract-xiso dumps have it: byte for byte the above but for the certificate (title
 // name "NINJA GAIDEN Black", region NA, media 0x202 instead of all regions and all media; 20 bytes at 0x192-0x224).
 // The user's E:\games\pc\美版XISO, 2026-10-31.
 inline const BuildProfile kProfileNgbUsRetail = ngb_family(
-    "NINJA GAIDEN BLACK NTSC-U (retail certificate)", "5fa3997b0d518a9db3867ca6ae2942c99e5349fd138f536ff56772e1a0202200", 41,
+    "NINJA GAIDEN BLACK NTSC-U (retail certificate)", 41,
     L"Ninja Gaiden Black", false);
 
 // The user's Hurricane edition, Japanese / English (vb-jp-x2.1): x2.1's gameplay changes without the translation.
 inline const BuildProfile kProfileNgbHurricaneJp = ngb_family(
-    "NINJA GAIDEN BLACK Hurricane vb-jp-x2.1", "535778c8a4623195c8f320b85d2d139f20ff13c020d40150adaed54cfdeffc38", 41,
+    "NINJA GAIDEN BLACK Hurricane vb-jp-x2.1", 41,
     L"Ninja Gaiden Black\u00B7Hurricane[\u65E5\u82F1\u7248]", false);
 
 // The user's basic edition, Chinese / English (va-zh-x2): the original game translated, with the camera fix and the
 // bow's crosshair; no SFC trilogy.
 inline const BuildProfile kProfileNgbBasicX2 = ngb_family(
-    "NINJA GAIDEN BLACK va-zh-x2 (basic)", "00cef52546618eb0149d7895f9042403e95f361b5483aac38933e799c67a50e1", 41,
+    "NINJA GAIDEN BLACK va-zh-x2 (basic)", 41,
     L"Ninja Gaiden Black[\u4E2D\u82F1\u6587\u7248]", true);
 
 // The programs Ninja Gaiden Black x2.1 launches (docs/06 of the port project): the arcade Ninja Gaiden of the original release
@@ -158,7 +156,6 @@ inline const BuildProfile kProfileNgbBasicX2 = ngb_family(
 inline const uint32_t kTomoeQpc[] = {0x0006CD14};
 inline const BuildProfile kProfileNinjaTomoe = {
     "NINJA GAIDEN BLACK x2.1: NinjaTomoe.xbe (arcade Ninja Gaiden, Japanese)",
-    "2aff93ad098b3b5762d294d9c17a44c36d04bfa31843e413cf5e2963f14282ff",
     0x5443000D, 31, Game::NinjaGaidenBlack, Program::Arcade,
     {{0x90440, 0x9044C}, {0x90450, 0x90468}, {0x9046C, 0x9047C}},
     {"D3D", "DSOUND", "XPP", nullptr},
@@ -166,7 +163,6 @@ inline const BuildProfile kProfileNinjaTomoe = {
 };
 inline const BuildProfile kProfileNinjaTrilogy = {
     "NINJA GAIDEN BLACK x2.1: NinjaTrilogy.xbe (arcade Ninja Gaiden, US)",
-    "31f8efd073abba2ac339ee44f4b13011844afc470b166f826dc12f6b79ff5621",
     0x5443000D, 31, Game::NinjaGaidenBlack, Program::Arcade,
     {{0x90440, 0x9044C}, {0x90450, 0x90468}, {0x9046C, 0x9047C}},
     {"D3D", "DSOUND", "XPP", nullptr},
@@ -176,7 +172,6 @@ inline const BuildProfile kProfileNinjaTrilogy = {
 // The US release's two arcade programs with the retail certificate (4 bytes at 0x220-0x224, as default.xbe above).
 inline const BuildProfile kProfileNinjaTomoeRetail = {
     "NINJA GAIDEN BLACK NTSC-U: NinjaTomoe.xbe (arcade Ninja Gaiden, Japanese; retail certificate)",
-    "8d761be1789bb9d000d561debab5bb6c8d7be376d7dec452f6020043e0b653f8",
     0x5443000D, 31, Game::NinjaGaidenBlack, Program::Arcade,
     {{0x90440, 0x9044C}, {0x90450, 0x90468}, {0x9046C, 0x9047C}},
     {"D3D", "DSOUND", "XPP", nullptr},
@@ -184,7 +179,6 @@ inline const BuildProfile kProfileNinjaTomoeRetail = {
 };
 inline const BuildProfile kProfileNinjaTrilogyRetail = {
     "NINJA GAIDEN BLACK NTSC-U: NinjaTrilogy.xbe (arcade Ninja Gaiden, US; retail certificate)",
-    "c86ed2baa91f204b176b7329bc087ed499b1ecd4146a62bfc493a161a1b44330",
     0x5443000D, 31, Game::NinjaGaidenBlack, Program::Arcade,
     {{0x90440, 0x9044C}, {0x90450, 0x90468}, {0x9046C, 0x9047C}},
     {"D3D", "DSOUND", "XPP", nullptr},
@@ -194,7 +188,6 @@ inline const BuildProfile kProfileNinjaTrilogyRetail = {
 inline const uint32_t kFcjQpc[] = {0x0033B5D4};
 inline const BuildProfile kProfileNinjaFCJ = {
     "NINJA GAIDEN BLACK x2.1: NinjaFCJ.xbe (SNES trilogy, Japanese)",
-    "b5b8754e6008f3b2e773c1eb9afe50ee9decebf0eadb945a9953369b1b9f4f31",
     0x5443000D, -1, Game::NinjaGaidenBlack, Program::Snes,
     {{0x35C3C0, 0x35C3CC}, {0x35C3D0, 0x35C3E8}, {0x35C3EC, 0x35C3FC}},
     {"D3D", "DSOUND", "XPP", nullptr},
@@ -203,7 +196,6 @@ inline const BuildProfile kProfileNinjaFCJ = {
 inline const uint32_t kFcuQpc[] = {0x001D5E94};
 inline const BuildProfile kProfileNinjaFCU = {
     "NINJA GAIDEN BLACK x2.1: NinjaFCU.xbe (SNES trilogy, US)",
-    "9fac4bb5162b8a99c65c0fbb6289ee81db4c42bdbd253807e74261a68e3399b1",
     0x5443000D, -1, Game::NinjaGaidenBlack, Program::Snes,
     {{0x1F6C00, 0x1F6C0C}, {0x1F6C10, 0x1F6C28}, {0x1F6C2C, 0x1F6C3C}},
     {"D3D", "DSOUND", "XPP", nullptr},
@@ -219,7 +211,6 @@ inline const BuildProfile kProfileNinjaFCU = {
 inline const uint32_t kNg04TuRdtscSites[] = {0x002FE53F, 0x002FE5A1, 0x002FFAC0, 0x002FFCDA, 0x002FFFCE, 0x00361474};
 inline const BuildProfile kProfileNg04Tu = {
     "NINJA GAIDEN (2004) title update 1.06.04",
-    "86475ba502c0e7f147334b167041c3fd310f8fb34f9e77b0ee6e6866e0764ee3",
     0x54430003, 42, Game::NinjaGaiden2004, Program::Main,
     {{0x3F6C00, 0x3F6C0C}, {0x3F6C10, 0x3F6C5C}, {0x3F6C60, 0x3F6C78}},
     {"D3D", "DSOUND", "XPP", nullptr},
@@ -240,7 +231,6 @@ inline constexpr LoadMeter kLoadMeterNg04Disc = {0x00DDD1A0, 0x00DDD1B0, 0x00DDD
 inline constexpr Wide2D kWide2DNg04Disc = {0x002FB15C, 0x00129A26, 0x002007A0, 0x0020088A};
 inline const BuildProfile kProfileNg04Disc = {
     "NINJA GAIDEN (2004) disc 1.02.04",
-    "bea2a85eea7e6e0ba6c3e201966a46b24b27e25b3307a29bc3de5b4254791308",
     0x54430003, 42, Game::NinjaGaiden2004, Program::Main,
     {{0x3E00E0, 0x3E00EC}, {0x3E00F0, 0x3E013C}, {0x3E0140, 0x3E0158}},
     {"D3D", "DSOUND", "XPP", nullptr},
@@ -252,7 +242,6 @@ inline const BuildProfile kProfileNg04Disc = {
 // byte patched (0x3305C8 / 0x1CAE88: jl -> jmp, not in any hooked function), so they run on those programs' tables.
 inline const BuildProfile kProfileNg04Tomoe = {
     "NINJA GAIDEN (2004): NinjaTomoe.xbe (SNES trilogy, Japanese)",
-    "d2aeab806769813bdf8a57449beb5725c02269b83e0a50f72768794f62986b1e",
     0x54430003, -1, Game::NinjaGaiden2004, Program::Snes,
     {{0x35C3C0, 0x35C3CC}, {0x35C3D0, 0x35C3E8}, {0x35C3EC, 0x35C3FC}},
     {"D3D", "DSOUND", "XPP", nullptr},
@@ -260,7 +249,6 @@ inline const BuildProfile kProfileNg04Tomoe = {
 };
 inline const BuildProfile kProfileNg04Trilogy = {
     "NINJA GAIDEN (2004): NinjaTrilogy.xbe (SNES trilogy, US)",
-    "18eaadc569f31dd239545444ba27fc7b9956177f344e9b421d440a1bc6786ca4",
     0x54430003, -1, Game::NinjaGaiden2004, Program::Snes,
     {{0x1F6C00, 0x1F6C0C}, {0x1F6C10, 0x1F6C28}, {0x1F6C2C, 0x1F6C3C}},
     {"D3D", "DSOUND", "XPP", nullptr},
@@ -276,7 +264,6 @@ inline const uint32_t kNg04DlRdtsc[] = {0x14FC0, 0x15004, 0x15033, 0x15067, 0x15
                                         0x27FC9, 0x2800A, 0x28163, 0x281EC, 0x3FBF1};
 inline const BuildProfile kProfileNg04Downloader = {
     "NINJA GAIDEN (2004): downloader.xbe (Xbox Live content downloader)",
-    "fcce4a17781b5a84483b821e0e8e39f4b4ea97e6b386cbb206f2b6df887f04ce",
     0x54430003, -1, Game::NinjaGaiden2004, Program::Downloader,
     {{0xB6440, 0xB644C}, {0xB6450, 0xB6468}, {0xB646C, 0xB647C}},
     {"D3D", "DSOUND", "XPP", nullptr},
@@ -286,7 +273,6 @@ inline const BuildProfile kProfileNg04Downloader = {
 // jmp -> jge) and a new certificate; everything above holds. It is the one that runs once the update is installed.
 inline const BuildProfile kProfileNg04DownloaderTu = {
     "NINJA GAIDEN (2004) title update 1.06.04: downloader.xbe (Xbox Live content downloader)",
-    "a99574a8ac0d17702b20e4e5821372ab964cfdbecdaee6d4863f296d924b2e92",
     0x54430003, -1, Game::NinjaGaiden2004, Program::Downloader,
     {{0xB6440, 0xB644C}, {0xB6450, 0xB6468}, {0xB646C, 0xB647C}},
     {"D3D", "DSOUND", "XPP", nullptr},
@@ -300,7 +286,6 @@ inline const BuildProfile kProfileNg04DownloaderTu = {
 inline const uint32_t kNg04UpQpc[] = {0x17F5A};
 inline const BuildProfile kProfileNg04Updater = {
     "NINJA GAIDEN (2004): update.xbe (Xbox Live title updater)",
-    "ca827a33c4b82e41f6eb3c10f78277ca4c01a329aa8c5ab49981bad4eb9097c3",
     0x54430003, -1, Game::NinjaGaiden2004, Program::Updater,
     {{0x93CE0, 0x93CEC}, {0x93CF0, 0x93D30}, {0x93D34, 0x93D4C}},
     {"D3D", "DSOUND", "XPP", nullptr},
@@ -314,47 +299,31 @@ inline const BuildProfile kProfileNg04Updater = {
 inline const uint32_t kXodQpc[] = {0x7BA16};
 inline const BuildProfile kProfileXod = {
     "Xbox Dashboard 5971: xonlinedash.xbe (Xbox Live)",
-    "ffe013d6067025281bc3c9bc9f9b62c99107baafdfb1005c2e98ae6dbc74714d",
     0xFFFE0000, 43, Game::XboxDashboard, Program::Dashboard,
     {{0x14CF60, 0x14CF6C}, {0x14CF70, 0x14CFE0}, {0x14CFE4, 0x14CFFC}},
     {"D3D", "DSOUND", "XPP", nullptr},
     0x001439FC, 0, 0, kXodQpc, 1, 0x0007BA16, "XOD", L"Xbox Live",
 };
 
-inline const BuildProfile *const kProfiles[] = {&kProfileBlack, &kProfileNgbHurricaneX21, &kProfileNgbUs,
-                                                &kProfileNgbHurricaneJp, &kProfileNgbBasicX2, &kProfileNinjaTomoe, &kProfileNinjaTrilogy,
-                                                &kProfileNinjaFCJ, &kProfileNinjaFCU, &kProfileNg04Tu,
-                                                &kProfileNg04Tomoe, &kProfileNg04Trilogy, &kProfileNg04Disc,
-                                                &kProfileNgbUsRetail, &kProfileNinjaTomoeRetail, &kProfileNinjaTrilogyRetail,
-                                                &kProfileNg04Downloader, &kProfileNg04DownloaderTu,
-                                                &kProfileNg04Updater, &kProfileXod};
-
-// Ninja Gaiden 2004's disc as Redump has it ("Ninja Gaiden (USA, Asia) (En,Ja)", the user's, 2026-11-01): the same
-// build 1.02.04 as the files above (same time stamp and sections) but each program without the one byte those carry in
-// XapiInitProcess (file 0x2F9D10 / 0xD895 / 0x320EE0 / 0x1BB7A0 / 0x947A: 0x7D jge as signed, theirs 0xEB jmp, which
-// skips the start-up check's failure: a common patch for running from a hard disk). Not a byte the port touches, so
-// these run on the same profiles (and the title update's downloader already has the 0x7D: kProfileNg04DownloaderTu).
+// Every program the port knows, by SHA-256, and the profile that runs it: shared/known_xbes.inc, the list the launcher
+// reads too (builds that differ only outside the code, as Redump's signed files, share a profile there)
 inline const struct {
     const char *sha256;
-    const BuildProfile *same;
-} kProfileAliases[] = {
-    {"86c23d787ecf9f6400b9378544a49b62cfdd478dc04d6ef01ceed2a6429e84c0", &kProfileNg04Disc},
-    {"3bc7c979bc0f4b641f25a376afbc98e6ec614b2e5080b64feae022d9cce9e573", &kProfileNg04Downloader},
-    {"a8f6a2e484024a9ac6b3a156d3b1b7b5b67ddd3d8407648c9e1f81e5f2d30391", &kProfileNg04Tomoe},
-    {"e4fcb8ace1f73172633991c8ddacb924700abe7639a3efd6f3195e2d320343ee", &kProfileNg04Trilogy},
-    {"1023bafc5362928eee2a6429c86dcb5bb91c3aa03e58392e81f3def6ad4d56c8", &kProfileNg04Updater},
+    const BuildProfile *profile;
+} kKnownXbes[] = {
+#define X(sha256, file, editions, need, profile) {sha256, &profile},
+#include "known_xbes.inc"
+#undef X
 };
 
-// The profile whose SHA-256 matches (or an alias's), or nullptr for an unknown build.
+// The profile of the program whose SHA-256 (lower-case hex) this is, or nullptr for an unknown build.
 inline const BuildProfile *build_profile_for(const char *sha256_hex)
 {
     auto same = [](const char *a, const char *b) {
         while (*a && *b && *a == *b) a++, b++;
         return !*a && !*b;
     };
-    for (const BuildProfile *p : kProfiles)
-        if (same(p->sha256, sha256_hex)) return p;
-    for (const auto &a : kProfileAliases)
-        if (same(a.sha256, sha256_hex)) return a.same;
+    for (const auto &k : kKnownXbes)
+        if (same(k.sha256, sha256_hex)) return k.profile;
     return nullptr;
 }

@@ -140,49 +140,61 @@ std::string sha256_file(const std::wstring &path)
     return out;
 }
 
-// The builds the port knows (loader/src/build_profile.h): default.xbe tells which, then the programs it launches. The
-// US release and the basic edition have the NES trilogies only; the Hurricane editions added the SNES ones.
+// The programs the port knows (shared/known_xbes.inc, the list the loader reads too): default.xbe tells the edition,
+// then the programs it launches must be there. An edition is a bit of the list's editions column.
+enum : unsigned {
+    E_X21 = 1u << 0,     // the user's Hurricane edition x2.1, Chinese / English
+    E_X21JP = 1u << 1,   // ... Japanese / English
+    E_BASICX2 = 1u << 2, // the basic edition x2, Chinese / English
+    E_US = 1u << 3,      // the US release they are all made from
+    E_NG04 = 1u << 4,    // Ninja Gaiden (2004)'s disc
+    E_NGB_US_BASED = E_X21 | E_X21JP | E_BASICX2 | E_US,
+};
+enum Need { Main, Bundled, Other, TitleUpdate };
 const struct {
     const char *sha256;
+    const wchar_t *file;
+    unsigned editions;
+    Need need;
+} kKnown[] = {
+#define X(sha256, file, editions, need, profile) {sha256, L"" file, editions, need},
+#include "known_xbes.inc"
+#undef X
+};
+// Each edition's bit, the launcher's name for it and the name check_game reports
+const struct {
+    unsigned bit;
     Edition edition;
-    bool snes; // has the SNES trilogy
     const wchar_t *name;
-} kBuilds[] = {
-    {"aa3c5bec2923f83ccb37fe6a63ea5516b26d477b53c679a1620d19e4a8e4e8f6", Edition::X21, true, L"x2.1 zh"},
-    {"535778c8a4623195c8f320b85d2d139f20ff13c020d40150adaed54cfdeffc38", Edition::X21Jp, true, L"x2.1 jp"},
-    {"00cef52546618eb0149d7895f9042403e95f361b5483aac38933e799c67a50e1", Edition::BasicX2, false, L"x2 basic"},
-    {"df1d2af0154d771f42b77ec4df03a862417ac457ff0d39fec846c40cb55ffbda", Edition::Us, false, L"US"},
-    // the same with the retail certificate (Redump / extract-xiso dumps; build_profile.h kProfileNgbUsRetail)
-    {"5fa3997b0d518a9db3867ca6ae2942c99e5349fd138f536ff56772e1a0202200", Edition::Us, false, L"US"},
-    {"bea2a85eea7e6e0ba6c3e201966a46b24b27e25b3307a29bc3de5b4254791308", Edition::Ng04, false, L"NG2004"},
-    // the same as Redump's "Ninja Gaiden (USA, Asia)" has it: one byte of XapiInitProcess as signed (build_profile.h
-    // kProfileAliases); so are its other programs (kNg04Files' second hashes)
-    {"86c23d787ecf9f6400b9378544a49b62cfdd478dc04d6ef01ceed2a6429e84c0", Edition::Ng04, false, L"NG2004"},
+} kEditions[] = {
+    {E_X21, Edition::X21, L"x2.1 zh"}, {E_X21JP, Edition::X21Jp, L"x2.1 jp"}, {E_BASICX2, Edition::BasicX2, L"x2 basic"},
+    {E_US, Edition::Us, L"US"},        {E_NG04, Edition::Ng04, L"NG2004"},
 };
-// Ninja Gaiden (2004)'s own two programs (the SNES trilogy, Japanese and US): x2.1's NinjaFCJ / NinjaFCU before its patch
-const struct {
-    const wchar_t *file;
-    const char *sha256, *sha256_signed; // the disc's file; the same as signed (Redump's)
-} kNg04Files[] = {
-    {L"NinjaTomoe.xbe", "d2aeab806769813bdf8a57449beb5725c02269b83e0a50f72768794f62986b1e",
-     "a8f6a2e484024a9ac6b3a156d3b1b7b5b67ddd3d8407648c9e1f81e5f2d30391"},
-    {L"NinjaTrilogy.xbe", "18eaadc569f31dd239545444ba27fc7b9956177f344e9b421d440a1bc6786ca4",
-     "e4fcb8ace1f73172633991c8ddacb924700abe7639a3efd6f3195e2d320343ee"},
-};
-const char kNg04Update[] = "86475ba502c0e7f147334b167041c3fd310f8fb34f9e77b0ee6e6866e0764ee3"; // 1.06.04
-const struct {
-    const wchar_t *file;
-    const char *sha256;
-    bool snes;
-    const char *retail; // the same program with the US release's retail certificate (Redump dumps), or nullptr
-} kFiles[] = {
-    {L"NinjaTomoe.xbe", "2aff93ad098b3b5762d294d9c17a44c36d04bfa31843e413cf5e2963f14282ff", false,
-     "8d761be1789bb9d000d561debab5bb6c8d7be376d7dec452f6020043e0b653f8"},
-    {L"NinjaTrilogy.xbe", "31f8efd073abba2ac339ee44f4b13011844afc470b166f826dc12f6b79ff5621", false,
-     "c86ed2baa91f204b176b7329bc087ed499b1ecd4146a62bfc493a161a1b44330"},
-    {L"NinjaFCJ.xbe", "b5b8754e6008f3b2e773c1eb9afe50ee9decebf0eadb945a9953369b1b9f4f31", true, nullptr},
-    {L"NinjaFCU.xbe", "9fac4bb5162b8a99c65c0fbb6289ee81db4c42bdbd253807e74261a68e3399b1", true, nullptr},
-};
+
+// The programs an edition must have beside default.xbe, in the list's order, each once
+std::vector<std::wstring> bundled_files(unsigned bit)
+{
+    std::vector<std::wstring> out;
+    for (const auto &k : kKnown)
+        if (k.need == Bundled && (k.editions & bit) && std::find(out.begin(), out.end(), k.file) == out.end()) out.push_back(k.file);
+    return out;
+}
+
+// Whether hash is one of file's known builds for that edition
+bool known_for(const std::wstring &file, const std::string &hash, unsigned bit)
+{
+    for (const auto &k : kKnown)
+        if (k.need == Bundled && (k.editions & bit) && file == k.file && hash == k.sha256) return true;
+    return false;
+}
+
+// Ninja Gaiden (2004)'s title update 1.06.04 (the list's TitleUpdate)
+bool is_ng04_update(const std::string &hash)
+{
+    for (const auto &k : kKnown)
+        if (k.need == TitleUpdate && hash == k.sha256) return true;
+    return false;
+}
 
 } // namespace
 
@@ -205,39 +217,35 @@ bool check_game(const std::wstring &dir, std::wstring *detail, Edition *edition)
         return false;
     }
     std::string hash = sha256_file(xbe);
-    const auto *build = std::find_if(std::begin(kBuilds), std::end(kBuilds), [&](const auto &b) { return hash == b.sha256; });
-    if (build == std::end(kBuilds)) {
+    const auto *main = std::find_if(std::begin(kKnown), std::end(kKnown), [&](const auto &k) { return k.need == Main && hash == k.sha256; });
+    const auto *ed = main == std::end(kKnown) ? std::end(kEditions)
+                                              : std::find_if(std::begin(kEditions), std::end(kEditions), [&](const auto &e) { return e.bit == main->editions; });
+    if (ed == std::end(kEditions)) {
         *detail = L"default.xbe: another build";
         return false;
     }
-    if (build->edition == Edition::Ng04) {
-        for (const auto &f : kNg04Files) {
-            std::wstring p = dir + L"\\" + f.file;
-            std::string h = GetFileAttributesW(p.c_str()) == INVALID_FILE_ATTRIBUTES ? std::string() : sha256_file(p);
-            if (h != f.sha256 && h != f.sha256_signed) {
-                *detail = std::wstring(f.file) + L": missing or another build";
+    const std::vector<std::wstring> files = bundled_files(ed->bit);
+    for (const std::wstring &f : files) {
+        std::wstring p = dir + L"\\" + f;
+        const bool there = GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES;
+        if (ed->edition == Edition::Ng04) { // (its messages as they were)
+            if (!there || !known_for(f, sha256_file(p), ed->bit)) {
+                *detail = f + L": missing or another build";
                 return false;
             }
+            continue;
         }
-        *detail = L"NG2004: default.xbe + 2";
-        if (edition) *edition = Edition::Ng04;
-        return true;
-    }
-    for (const auto &f : kFiles) {
-        if (f.snes && !build->snes) continue;
-        std::wstring p = dir + L"\\" + f.file;
-        if (GetFileAttributesW(p.c_str()) == INVALID_FILE_ATTRIBUTES) {
-            *detail = std::wstring(f.file) + L": missing";
+        if (!there) {
+            *detail = f + L": missing";
             return false;
         }
-        std::string h = sha256_file(p);
-        if (h != f.sha256 && !(f.retail && h == f.retail)) {
-            *detail = std::wstring(f.file) + L": another build";
+        if (!known_for(f, sha256_file(p), ed->bit)) {
+            *detail = f + L": another build";
             return false;
         }
     }
-    *detail = std::wstring(build->name) + (build->snes ? L": default.xbe + 4" : L": default.xbe + 2");
-    if (edition) *edition = build->edition;
+    *detail = std::wstring(ed->name) + L": default.xbe + " + std::to_wstring(files.size());
+    if (edition) *edition = ed->edition;
     return true;
 }
 
@@ -259,7 +267,7 @@ DlcStatus dlc_status(const std::wstring &hdd)
 {
     DlcStatus st;
     std::wstring t = ng04_tdata(hdd);
-    st.update = is_file(t + L"\\$u\\default.xbe") && sha256_file(t + L"\\$u\\default.xbe") == kNg04Update;
+    st.update = is_file(t + L"\\$u\\default.xbe") && is_ng04_update(sha256_file(t + L"\\$u\\default.xbe"));
     auto pack = [&](const wchar_t *id) {
         std::wstring d = t + L"\\$c\\" + id;
         return is_file(d + L"\\ContentMeta.xbx") && is_file(d + L"\\live00.afs");
@@ -398,7 +406,7 @@ bool install_dlc(const std::wstring &src, const std::wstring &hdd, std::wstring 
         *error = L"no $u / $c folder";
         return false;
     }
-    if (!is_file(content + L"\\$u\\default.xbe") || sha256_file(content + L"\\$u\\default.xbe") != kNg04Update) {
+    if (!is_file(content + L"\\$u\\default.xbe") || !is_ng04_update(sha256_file(content + L"\\$u\\default.xbe"))) {
         *error = L"$u\\default.xbe: missing or another build";
         return false;
     }

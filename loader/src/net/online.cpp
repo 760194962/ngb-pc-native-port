@@ -352,7 +352,7 @@ bool acct_consts(AcctConsts &k)
     BCryptCloseAlgorithmProvider(alg, 0);
     char hex[65];
     for (int i = 0; i < 32; i++) snprintf(hex + i * 2, 3, "%02x", digest[i]);
-    if (strcmp(hex, kProfileXod.sha256)) return false;
+    if (build_profile_for(hex) != &kProfileXod) return false; // the dashboard build the port knows (shared/known_xbes.inc)
     uint32_t base, nsec, secp;
     memcpy(&base, &x[0x104], 4);
     memcpy(&nsec, &x[0x11C], 4);

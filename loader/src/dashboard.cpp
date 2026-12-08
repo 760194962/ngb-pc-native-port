@@ -62,7 +62,7 @@ bool dashboard_available()
         fclose(f);
     }
     std::string sha = data.empty() ? std::string() : sha256_hex(data);
-    if (sha != kProfileXod.sha256) {
+    if (sha.empty() || build_profile_for(sha.c_str()) != &kProfileXod) {
         logf("dash: xonlinedash.xbe is another build (%s), not %s: the Xbox Live dashboard does not run; Live boxes cancel",
              sha.empty() ? "unreadable" : sha.c_str(), kProfileXod.name);
         return false;

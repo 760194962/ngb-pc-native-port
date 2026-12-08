@@ -118,7 +118,7 @@ add_library(blackrt SHARED
   src/audio/output.cpp
   src/input/xinput.cpp
 )
-target_include_directories(blackrt PRIVATE src)
+target_include_directories(blackrt PRIVATE src ../shared) # shared/: what the launcher reads too (known_xbes.inc)
 target_compile_definitions(blackrt PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE
   BLACK_VERSION="${NGB_VERSION_STRING}")
 target_compile_options(blackrt PRIVATE /W3 /utf-8 /EHsc)
@@ -189,6 +189,7 @@ ngb_game_program(ng04 2 "Ninja Gaiden" "Ninja Gaiden (2004)")
 add_executable(launcher WIN32 ../launcher/src/main.cpp ../launcher/src/strings.cpp ../launcher/src/install.cpp
   ../launcher/src/saves.cpp ../launcher/src/keys.cpp
   ../launcher/src/launcher.rc)
+target_include_directories(launcher PRIVATE ../shared) # known_xbes.inc, the list the loader reads too
 set_target_properties(launcher PROPERTIES OUTPUT_NAME "Ninja Gaiden Black&2004 PC Launcher") # the user's name, 2026-11-18
 ngb_version_info(launcher VFT_APP "Ninja Gaiden Black & 2004 PC Launcher" "Ninja Gaiden Black&2004 PC Launcher.exe")
 target_compile_definitions(launcher PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS _WIN32_WINNT=0x0A00 WINVER=0x0A00
