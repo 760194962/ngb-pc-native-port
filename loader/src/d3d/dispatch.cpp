@@ -296,7 +296,17 @@ namespace xd3d {
 
 bool install_d3d_hooks(const BuildProfile &profile)
 {
-    g_layout = profile.game == Game::Black ? kLayoutBlack : kLayoutNgb;
+    // Whose HLE tables: a build naming its own (generated, auxtab/), BLACK's written ones, or Ninja Gaiden Black's
+    // (ngb/, every build of its main program: the addresses the port uses are the same in all, build_profile.h). Any
+    // other program without tables gets none: every library function stops on its first call, the state a new game is
+    // brought up from. (Up to 2.3.1.2 "not BLACK" meant Ninja Gaiden Black here, for any game: docs/33 stage 1.)
+    enum class Tables { Own, Black, Ngb, None };
+    const Tables tables = profile.tables                                                       ? Tables::Own
+                          : profile.game == Game::Black                                        ? Tables::Black
+                          : profile.game == Game::NinjaGaidenBlack && profile.program == Program::Main ? Tables::Ngb
+                                                                                               : Tables::None;
+    // The device object's layout: Ninja Gaiden Black's is XDK 5849's, the default for builds without a layout of their own
+    g_layout = tables == Tables::Black ? kLayoutBlack : kLayoutNgb;
     if (profile.tables)
         for (const AuxLayout &l : kAuxLayouts)
             if (!strcmp(l.xbe, profile.tables)) g_layout = l.layout;
@@ -306,15 +316,15 @@ bool install_d3d_hooks(const BuildProfile &profile)
     if (!g_layout.vs_constants) g_layout.vs_constants = (uint32_t)(uintptr_t)s_vs_constants;
     if (!g_layout.push_segment) g_layout.push_segment = (uint32_t)(uintptr_t)&s_push_segment;
     g_st.vs_constants = (float (*)[4])(uintptr_t)g_layout.vs_constants;
-    if (profile.tables) {
-        g_funcs.clear();
+    g_funcs.clear();
+    if (tables == Tables::Own) {
         for (const AuxFuncs &a : kAuxFuncs)
             if (!strcmp(a.xbe, profile.tables)) g_funcs.assign(a.funcs, a.funcs + a.count);
-    } else if (profile.game == Game::Black) {
+    } else if (tables == Tables::Black) {
         g_funcs.assign(std::begin(kD3D), std::end(kD3D));
         g_funcs.insert(g_funcs.end(), std::begin(kDSound), std::end(kDSound));
         g_funcs.insert(g_funcs.end(), std::begin(kXpp), std::end(kXpp));
-    } else {
+    } else if (tables == Tables::Ngb) {
         g_funcs.assign(std::begin(kNgbD3D), std::end(kNgbD3D));
         g_funcs.insert(g_funcs.end(), std::begin(kNgbDSound), std::end(kNgbDSound));
         g_funcs.insert(g_funcs.end(), std::begin(kNgbXpp), std::end(kNgbXpp));
@@ -344,7 +354,7 @@ bool install_d3d_hooks(const BuildProfile &profile)
     // The HLE tables hold BLACK's addresses; for another build nothing matches and every library function stops on
     // its first call, which is the state the port is brought up from (one function at a time, from the log).
     std::vector<Hle> all;
-    if (profile.tables) {
+    if (tables == Tables::Own) {
         for (auto table : {hle_device_table_aux, hle_resource_table_aux, hle_draw_table_aux, hle_dsound_table_aux, hle_input_table_aux,
                            hle_ngb_extra_table_aux}) {
             size_t n = 0;
@@ -352,13 +362,13 @@ bool install_d3d_hooks(const BuildProfile &profile)
             all.insert(all.end(), t, t + n);
         }
         logf("hooks: %s: %zu HLE entries; every other function in the hooked sections stops on first call", profile.name, all.size());
-    } else if (profile.game == Game::Black) {
+    } else if (tables == Tables::Black) {
         for (auto table : {hle_device_table, hle_resource_table, hle_draw_table, hle_dsound_table, hle_input_table}) {
             size_t n = 0;
             const Hle *t = table(&n);
             all.insert(all.end(), t, t + n);
         }
-    } else {
+    } else if (tables == Tables::Ngb) {
         for (auto table : {hle_device_table_ngb, hle_resource_table_ngb, hle_draw_table_ngb, hle_dsound_table_ngb, hle_input_table_ngb,
                            hle_ngb_extra_table}) {
             size_t n = 0;
@@ -366,6 +376,8 @@ bool install_d3d_hooks(const BuildProfile &profile)
             all.insert(all.end(), t, t + n);
         }
         logf("hooks: %s: %zu HLE entries; every other function in the hooked sections stops on first call", profile.name, all.size());
+    } else {
+        logf("hooks: %s has no HLE tables: every function in the hooked sections stops on first call", profile.name);
     }
     // An entry at address 0 is not in this build: it is there for the others to find by name (gen_aux_tables.py),
     // e.g. WSAStartup for Ninja Gaiden 2004; Ninja Gaiden Black takes its extra table as it is, and installing that
