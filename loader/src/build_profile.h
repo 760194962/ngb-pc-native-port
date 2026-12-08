@@ -138,6 +138,11 @@ inline const BuildProfile kProfileNgbUsRetail = ngb_family(
     "NINJA GAIDEN BLACK NTSC-U (retail certificate)", 41,
     L"Ninja Gaiden Black", false);
 
+// The Japan / Korea release (Redump "Ninja Gaiden Black (Japan, Korea) (En,Ja)", the user's, 2026-12-09): the US build signed
+// again for region 2 (certificate version 4): its code, sections and addresses byte for byte the US release's, as are
+// its two arcade programs' and all its game files. Menus in English; Japanese with the console's language.
+inline const BuildProfile kProfileNgbJapanKorea = ngb_family("NINJA GAIDEN BLACK NTSC-J (Japan, Korea)", 41, L"Ninja Gaiden Black", false);
+
 // The user's Hurricane edition, Japanese / English (vb-jp-x2.1): x2.1's gameplay changes without the translation.
 inline const BuildProfile kProfileNgbHurricaneJp = ngb_family(
     "NINJA GAIDEN BLACK Hurricane vb-jp-x2.1", 41,

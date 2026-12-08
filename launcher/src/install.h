@@ -26,10 +26,11 @@ void extract(const std::wstring &iso, const std::wstring &dest, Progress &p);
 // The space the image's files need, or 0 with *error set when it is not an Xbox disc image.
 uint64_t image_size(const std::wstring &iso, std::wstring *error);
 
-// The supported builds (loader/src/build_profile.h): the user's Hurricane edition x2.1 in Chinese / English and in
-// Japanese / English, the basic edition x2 (Chinese / English) and the original US release they are all made from;
+// The supported builds (shared/known_xbes.inc): the user's Hurricane edition x2.1 in Chinese / English and in
+// Japanese / English, the basic edition x2 (Chinese / English), the original US release they are all made from and
+// the Japan / Korea release (the US build signed for its region);
 // and Ninja Gaiden (2004)'s disc (Ng04), a game of its own in the launcher.
-enum class Edition { None, X21, X21Jp, BasicX2, Us, Ng04 };
+enum class Edition { None, X21, X21Jp, BasicX2, Us, Ng04, JapanKorea };
 
 // Whether dir holds a supported build: default.xbe and the programs it launches, with their known SHA-256 (the
 // Hurricane editions: four; the basic edition and the US release: the two arcade programs). *detail: what was found (or

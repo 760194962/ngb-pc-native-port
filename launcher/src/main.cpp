@@ -377,6 +377,20 @@ std::map<std::string, std::string> g_pending; // black.ini key -> value not save
 int g_pending_gpu = -1;                       // a graphics card preference not saved yet
 bool unsaved() { return !g_pending.empty() || g_pending_gpu >= 0; }
 
+// The gold line under an installed game: which supported build the check found
+Str checked_text(install::Edition e)
+{
+    static const struct {
+        install::Edition edition;
+        Str text;
+    } kChecked[] = {{install::Edition::X21, Str::GameChecked},           {install::Edition::X21Jp, Str::GameCheckedJp},
+                    {install::Edition::BasicX2, Str::GameCheckedBasic},  {install::Edition::Us, Str::GameCheckedUs},
+                    {install::Edition::JapanKorea, Str::GameCheckedJk}, {install::Edition::Ng04, Str::GameCheckedNg04}};
+    for (const auto &c : kChecked)
+        if (c.edition == e) return c.text;
+    return Str::GameChecked;
+}
+
 // black.ini as saved
 std::string black_ini_saved(const char *key)
 {
@@ -2098,11 +2112,7 @@ struct Painter {
         button(kHitPickGame, {c2.right - 136, y2 + 1, c2.right - 20, y2 + 31}, S(Str::Change), false, [] { choose_existing(); }, !busy);
         text(!have ? std::wstring(S(Str::NotInstalledHere))
                    : g.game_other ? std::wstring(S(ng04() ? Str::GameIsBlack : Str::GameIsNg04))
-                   : g.game_ok ? std::wstring(S(g.game_edition == install::Edition::Ng04      ? Str::GameCheckedNg04
-                                         : g.game_edition == install::Edition::Us        ? Str::GameCheckedUs
-                                         : g.game_edition == install::Edition::X21Jp   ? Str::GameCheckedJp
-                                         : g.game_edition == install::Edition::BasicX2 ? Str::GameCheckedBasic
-                                                                                       : Str::GameChecked))
+                   : g.game_ok ? std::wstring(S(checked_text(g.game_edition)))
                               : std::wstring(S(Str::GameWrong)) + g.game_detail,
              {c2.left + 26, y2 + 36, c2.right - 20, y2 + 64}, 12.5f, !have ? kAsh : g.game_ok ? kGold : kBlood);
 

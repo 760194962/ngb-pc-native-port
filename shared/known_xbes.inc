@@ -20,6 +20,10 @@ X("00cef52546618eb0149d7895f9042403e95f361b5483aac38933e799c67a50e1", "default.x
 X("df1d2af0154d771f42b77ec4df03a862417ac457ff0d39fec846c40cb55ffbda", "default.xbe", E_US, Main, kProfileNgbUs)
 // the US release with its retail certificate (Redump / extract-xiso dumps)
 X("5fa3997b0d518a9db3867ca6ae2942c99e5349fd138f536ff56772e1a0202200", "default.xbe", E_US, Main, kProfileNgbUsRetail)
+// the Japan / Korea release: the US build signed for region 2
+X("667b6c04e0952ebf39848ea59ab8f8457ae3136c3d115f268557d861eeade6ce", "default.xbe", E_JK, Main, kProfileNgbJapanKorea)
+X("476d4287c42b5489161c8ee9d205deb9aa7ab2db4a4e1206baca82a841ab2dd5", "NinjaTomoe.xbe", E_JK, Bundled, kProfileNinjaTomoeRetail)
+X("e70093e0c7fa0c61b2da996323a7407b017eebbb49a94135d6149cf4ced88955", "NinjaTrilogy.xbe", E_JK, Bundled, kProfileNinjaTrilogyRetail)
 // the arcade Ninja Gaiden (Japanese, US): in every edition; the original's or as signed on retail discs
 X("2aff93ad098b3b5762d294d9c17a44c36d04bfa31843e413cf5e2963f14282ff", "NinjaTomoe.xbe", E_NGB_US_BASED, Bundled, kProfileNinjaTomoe)
 X("8d761be1789bb9d000d561debab5bb6c8d7be376d7dec452f6020043e0b653f8", "NinjaTomoe.xbe", E_NGB_US_BASED, Bundled, kProfileNinjaTomoeRetail)

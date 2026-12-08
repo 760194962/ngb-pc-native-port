@@ -2,7 +2,7 @@
 
 # NGB PC Native Port (Ninja Gaiden Black · native PC loader)
 
-An unofficial native Windows port of *Ninja Gaiden Black* (original Xbox): the original US release, and the basic
+An unofficial native Windows port of *Ninja Gaiden Black* (original Xbox): the original US and Japan / Korea releases, and the basic
 edition va-zh-x2 and the Hurricane editions vb-zh-x2.1 / vb-jp-x2.1 made from it.
 
 The game program (`Ninja Gaiden Black.exe`; for 2004 `Ninja Gaiden.exe`) loads your own `default.xbe` and runs the original x86 game code directly on the PC; the Xbox kernel,
@@ -88,19 +88,22 @@ Ninja Gaiden Black, Hurricane vb-zh-x2.1 · Ninja Gaiden Black, original US rele
 
 ## Supported builds
 
-The loader identifies the build by the XBE's SHA-256 and does not run any other. Four disc images are supported: the
-original US release and three editions made from it by 哈雅布撒 (Hayabusa).
+The loader identifies the build by the XBE's SHA-256 and does not run any other. Five disc images are supported: the
+original US release, the Japan / Korea release, and three editions made from the US one by 哈雅布撒 (Hayabusa).
 
 | Main program `default.xbe` | Language | Bundled programs | SHA-256 |
 |---|---|---|---|
 | Original US release NINJA GAIDEN BLACK (NTSC-U) | English | 2 arcade | `df1d2af0154d771f42b77ec4df03a862417ac457ff0d39fec846c40cb55ffbda` |
+| Japan / Korea release NINJA GAIDEN Black | English / Japanese | 2 arcade | `667b6c04e0952ebf39848ea59ab8f8457ae3136c3d115f268557d861eeade6ce` |
 | Basic edition va-zh-x2 | Chinese / English | 2 arcade | `00cef52546618eb0149d7895f9042403e95f361b5483aac38933e799c67a50e1` |
 | Hurricane edition vb-zh-x2.1 | Chinese / English | 2 arcade + 2 SNES | `aa3c5bec2923f83ccb37fe6a63ea5516b26d477b53c679a1620d19e4a8e4e8f6` |
 | Hurricane edition vb-jp-x2.1 | Japanese / English | 2 arcade + 2 SNES | `535778c8a4623195c8f320b85d2d139f20ff13c020d40150adaed54cfdeffc38` |
 
 The three editions are the US `default.xbe` patched: the same sections at the same addresses, the Direct3D, DirectSound
 and other library sections byte for byte identical, and no change at an address the loader uses, so all four share
-the same tables and fixes. The bundled programs are identical in every build:
+the same tables and fixes. The Japan / Korea release is the US disc signed again for its region (Redump's "Ninja Gaiden
+Black (Japan, Korea) (En,Ja)"): code and every game file byte for byte the US release's, only the programs' certificates
+and signatures differ; it uses the same tables too. The bundled programs are identical in every build:
 
 | Bundled program | SHA-256 |
 |---|---|

@@ -99,6 +99,8 @@ X(GameCheckedUs, L"已核对：美版原版（default.xbe 与 2 个附带程序�
   L"Checked: the original US release (default.xbe and 2 bundled programs)")
 X(GameCheckedJp, L"已核对：飓风版 x2.1 日英版（default.xbe 与 4 个附带程序）",
   L"Checked: Hurricane x2.1, Japanese / English (default.xbe and 4 bundled programs)")
+X(GameCheckedJk, L"已核对：日韩版原版（default.xbe 与 2 个附带程序）",
+  L"Checked: the Japan / Korea release (default.xbe and 2 bundled programs)")
 X(GameCheckedBasic, L"已核对：基本版 x2 中英文版（default.xbe 与 2 个附带程序）",
   L"Checked: basic edition x2, Chinese / English (default.xbe and 2 bundled programs)")
 X(GameWrong, L"不是支持的版本：",
@@ -109,23 +111,24 @@ X(NotAnImage, L"不是 Xbox 光盘镜像",
   L"Not an Xbox disc image")
 X(ImageFilter, L"Xbox 光盘镜像 (*.iso)",
   L"Xbox disc image (*.iso)")
-X(HelpFromImage, L"选择你自己的《忍者龙剑传 黑之章》光盘镜像（.iso）：飓风版 x2.1（中英 / 日英）、基本版 x2（中英），或美版原版（英文）。extract-xiso 做的精简镜像和完整的 redump 镜像都可以。\n\n"
-    L"安装会把镜像里的全部文件（约 5.9 GB）写到下方「游戏安装路径」的文件夹，写完后核对 default.xbe 与附带程序（飓风版：街机版与 SFC 三部曲，日版、美版各一，共 4 个；基本版与美版原版：街机版三部曲 2 个）的 SHA-256，"
+X(HelpFromImage, L"选择你自己的《忍者龙剑传 黑之章》光盘镜像（.iso）：飓风版 x2.1（中英 / 日英）、基本版 x2（中英），或美版原版（英文）、日韩版原版（英日）。extract-xiso 做的精简镜像和完整的 redump 镜像都可以。\n\n"
+    L"安装会把镜像里的全部文件（约 5.9 GB）写到下方「游戏安装路径」的文件夹，写完后核对 default.xbe 与附带程序（飓风版：街机版与 SFC 三部曲，日版、美版各一，共 4 个；基本版、美版与日韩版原版：街机版三部曲 2 个）的 SHA-256，"
     L"确认是支持的版本。\n\n"
     L"安装中可以随时取消；已经写出的文件会留在文件夹里，再次安装时会被覆盖。\n\n"
     L"核对通过后，可以把镜像移到回收站来节省空间；以后需要时，还能从回收站还原。",
   L"Choose your own disc image (.iso) of NINJA GAIDEN BLACK: the Hurricane edition x2.1 (Chinese / English or "
-    L"Japanese / English), the basic edition x2 (Chinese / English) or the original US release (English). Both an "
+    L"Japanese / English), the basic edition x2 (Chinese / English), the original US release (English) or the Japan / Korea "
+    L"release (English / Japanese). Both an "
     L"extract-xiso image and a full redump image will do.\n\n"
     L"Installing writes every file of the image (about 5.9 GB) to the game folder below, then checks the SHA-256 of "
     L"default.xbe and the bundled programs (Hurricane: the arcade version and the SNES trilogy, a Japanese and a US build of each; "
-    L"basic and US: the two arcade trilogies) to make sure this is a supported build.\n\n"
+    L"basic, US and Japan / Korea: the two arcade trilogies) to make sure this is a supported build.\n\n"
     L"You can cancel at any time; the files written so far stay in the folder and are overwritten by the next install.\n\n"
     L"Once the check passes you can move the image to the Recycle Bin to save space, and restore it from there later.") // the "?" panels: their text
 X(HelpInstalled, L"这里是游戏所在的文件夹：从镜像安装时装到这里，开始游戏时也从这里启动。\n\n"
     L"点「更改…」选一个文件夹：如果里面已经有解包好的游戏（有 default.xbe），就直接使用，不需要重新安装；"
     L"如果是空文件夹，就可以从上方的镜像安装到这里。「默认路径」会改回启动器旁边的 game 文件夹（2004 是 game_ng04）。\n\n"
-    L"核对会计算 default.xbe 与附带程序的 SHA-256：金色的「已核对」表示是支持的版本（黑之章：飓风版 x2.1 中英 / 日英、基本版 x2、美版原版；2004：光盘版 1.02，Redump 版也可以）；红色表示缺少文件或是别的版本，"
+    L"核对会计算 default.xbe 与附带程序的 SHA-256：金色的「已核对」表示是支持的版本（黑之章：飓风版 x2.1 中英 / 日英、基本版 x2、美版原版、日韩版原版；2004：光盘版 1.02，Redump 版也可以）；红色表示缺少文件或是别的版本，"
     L"游戏可能无法启动。\n\n"
     L"存档不在游戏文件夹里，更换路径不会影响存档。",
   L"This is the game's folder: an install from an image goes here, and the game starts from here.\n\n"
@@ -133,7 +136,7 @@ X(HelpInstalled, L"这里是游戏所在的文件夹：从镜像安装时装到�
     L"is used as it is, with no need to install again; if the folder is empty, install into it from an image above. "
     L"\"Default\" goes back to the game folder next to the launcher (game_ng04 for 2004).\n\n"
     L"The check computes the SHA-256 of default.xbe and the bundled programs: a gold \"Checked\" line means a "
-    L"supported build (Black: Hurricane x2.1, basic x2 or the US release; 2004: the disc\u2019s 1.02, Redump\u2019s too); red means a file is missing or another build, and the game may not start.\n\n"
+    L"supported build (Black: Hurricane x2.1, basic x2, the US or the Japan / Korea release; 2004: the disc\u2019s 1.02, Redump\u2019s too); red means a file is missing or another build, and the game may not start.\n\n"
     L"Saved games are not kept in the game folder, so changing it does not touch them.")
 X(GotIt, L"知道了",
   L"Got it")
@@ -370,10 +373,10 @@ X(HelpSavesCard, L"游戏把存档写在模拟的 Xbox 硬盘里：位置下的 
 X(AboutTitle, L"忍者龙剑传 黑之章 / 忍者龙剑传（2004）· PC 原生移植",
   L"Ninja Gaiden Black / Ninja Gaiden (2004) \u00B7 native PC port")
 X(AboutDesc, L"《忍者龙剑传 黑之章》与《忍者龙剑传》（2004）（均为初代 Xbox）的非官方 Windows 原生移植，在左上角切换。"
-    L"黑之章支持的光盘镜像：美版原版（英文）；基本版 va\u2011zh\u2011x2（中英）；飓风版 vb\u2011zh\u2011x2.1（中英）、vb\u2011jp\u2011x2.1（日英）。"
+    L"黑之章支持的光盘镜像：美版原版（英文）、日韩版原版（英日）；基本版 va\u2011zh\u2011x2（中英）；飓风版 vb\u2011zh\u2011x2.1（中英）、vb\u2011jp\u2011x2.1（日英）。"
     L"2004 支持光盘版（也可用 Redump 完整镜像），可选装飓风包。需要你自己合法取得的游戏镜像。",
   L"An unofficial native Windows port of Ninja Gaiden Black and Ninja Gaiden (2004) for the original Xbox; switch at the top "
-    L"left. Black: the US release (English), va\u2011zh\u2011x2 (Chinese / English), Hurricane vb\u2011zh\u2011x2.1 (Chinese / English), "
+    L"left. Black: the US release (English), the Japan / Korea one (English / Japanese), va\u2011zh\u2011x2 (Chinese / English), Hurricane vb\u2011zh\u2011x2.1 (Chinese / English), "
     L"vb\u2011jp\u2011x2.1 (Japanese / English). 2004: the disc (Redump too), optional Hurricane Packs. Your own legally obtained game image is required.")
 X(AboutVersionLabel, L"版本",
   L"Version")

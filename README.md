@@ -2,7 +2,7 @@
 
 # NGB PC Native Port（忍者龙剑传 黑之章 · PC 原生加载器）
 
-《忍者龙剑传 黑之章》（初代 Xbox）的非官方 Windows 原生移植。支持美版原版，以及基本版 va-zh-x2、飓风版 vb-zh-x2.1 / vb-jp-x2.1。
+《忍者龙剑传 黑之章》（初代 Xbox）的非官方 Windows 原生移植。支持美版原版、日韩版原版，以及基本版 va-zh-x2、飓风版 vb-zh-x2.1 / vb-jp-x2.1。
 
 游戏程序（`Ninja Gaiden Black.exe`，2004 是 `Ninja Gaiden.exe`）读取你自己的 `default.xbe`，把原版 x86 游戏代码直接放在 PC 上运行；Xbox 内核、Direct3D 8、DirectSound
 等系统部分由加载器在 PC 上重新实现（HLE）。游戏代码不经模拟器逐条解释，也不在磁盘上修改。
@@ -84,17 +84,19 @@
 
 ## 支持的版本
 
-加载器按 XBE 的 SHA-256 识别版本，其他版本不运行。支持四种光盘镜像：美版原版，以及哈雅布撒在它基础上做的三个改版。
+加载器按 XBE 的 SHA-256 识别版本，其他版本不运行。支持五种光盘镜像：美版原版、日韩版原版，以及哈雅布撒在美版基础上做的三个改版。
 
 | 主程序 `default.xbe` | 语言 | 附带程序 | SHA-256 |
 |---|---|---|---|
 | 美版原版 NINJA GAIDEN BLACK（NTSC-U） | 英文 | 街机版 2 个 | `df1d2af0154d771f42b77ec4df03a862417ac457ff0d39fec846c40cb55ffbda` |
+| 日韩版原版 NINJA GAIDEN Black（Japan, Korea） | 英日 | 街机版 2 个 | `667b6c04e0952ebf39848ea59ab8f8457ae3136c3d115f268557d861eeade6ce` |
 | 基本版 va-zh-x2 | 中英 | 街机版 2 个 | `00cef52546618eb0149d7895f9042403e95f361b5483aac38933e799c67a50e1` |
 | 飓风版 vb-zh-x2.1 | 中英 | 街机版 + SFC 共 4 个 | `aa3c5bec2923f83ccb37fe6a63ea5516b26d477b53c679a1620d19e4a8e4e8f6` |
 | 飓风版 vb-jp-x2.1 | 日英 | 街机版 + SFC 共 4 个 | `535778c8a4623195c8f320b85d2d139f20ff13c020d40150adaed54cfdeffc38` |
 
 三个改版都是在美版 `default.xbe` 上打的补丁：各段地址相同，Direct3D、DirectSound 等库逐字节相同，改动的地方都不碰加载器用到的
-地址，所以四个版本共用同一套表和修复。附带程序在各版本里完全相同：
+地址，所以四个版本共用同一套表和修复。日韩版原版是美版为日本 / 韩国地区重新签名的光盘（Redump「Ninja Gaiden Black (Japan, Korea) (En,Ja)」）：
+代码和全部游戏文件与美版逐字节相同，只有程序的证书与签名不同，也用这套表。附带程序在各版本里完全相同：
 
 | 附带程序 | SHA-256 |
 |---|---|
