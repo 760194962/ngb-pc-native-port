@@ -6,6 +6,8 @@
 
 #include "common.h"
 #include "d3d/host.h"
+#include "image.h"
+#include "xbe.h"
 #include "xthread.h"
 
 #include <d3d9.h>
@@ -126,14 +128,14 @@ std::thread g_sampler;
 HANDLE g_render_thread;
 DWORD g_render_tid;
 uint32_t g_rt_lo, g_rt_hi;
-constexpr uint32_t kGameLo = 0x00011000, kGameHi = 0x00587A40; // the XBE image (code and data)
 std::mutex g_report_lock;
 std::string g_report_text;
 std::wstring g_report_dir;
 std::string g_gpu_name;
 
 // ---- stack heuristics for the sampler ----
-bool in_code(uint32_t v) { return (v >= kGameLo + 8 && v < kGameHi) || (v >= g_rt_lo + 8 && v < g_rt_hi); }
+// the XBE's image (image.cpp, the program running: up to 2.3.1.2 BLACK's 0x11000-0x587A40 for every program) or the runtime
+bool in_code(uint32_t v) { return (in_xbe_image(v - 8) && in_xbe_image(v)) || (v >= g_rt_lo + 8 && v < g_rt_hi); }
 
 bool after_call(uint32_t v)
 {
@@ -800,8 +802,9 @@ void start()
     r->fps = g_cfg.fps;
     r->aa = g_cfg.aa;
     r->widescreen = g_cfg.widescreen;
-    r->game_lo = kGameLo;
-    r->game_hi = kGameHi;
+    const Xbe *xbe = image_xbe();
+    r->game_lo = xbe ? xbe->base : 0;
+    r->game_hi = xbe ? xbe->base + xbe->size_of_image : 0;
     r->rt_lo = g_rt_lo;
     r->rt_hi = g_rt_hi;
     wchar_t path[MAX_PATH];

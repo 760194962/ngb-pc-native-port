@@ -7,6 +7,7 @@
 // File handles are real Windows handles opened through ntdll, so read/write/APC/event semantics carry over.
 #include "kernel/kexports.h"
 #include "game_features.h"
+#include "image.h"
 #include "kernel/nt.h"
 #include "net/online.h"
 #include "perf.h"
@@ -261,7 +262,7 @@ void log_failing_name(const XANSI_STRING *n, const uint32_t *sp)
         int found = 0;
         for (const uint32_t *p = sp; p < sp + 0x400 && found < 10; p++) {
             uint32_t v = *p;
-            if (v < 0x00011005 || v >= 0x00800000) continue;
+            if (!in_xbe_image(v - 6) || !in_xbe_image(v)) continue; // the program's code (the bytes before it read below)
             const uint8_t *c = (const uint8_t *)(uintptr_t)v;
             if (c[-5] == 0xE8 || (c[-2] == 0xFF && (c[-1] & 0x38) == 0x10) || (c[-6] == 0xFF && (c[-5] & 0x38) == 0x10))
                 snprintf(from + strlen(from), 11, " %08x", v), found++;

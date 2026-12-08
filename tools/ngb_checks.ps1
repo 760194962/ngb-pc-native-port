@@ -1,6 +1,7 @@
 # The checks a release must pass (tools\make_release.ps1 runs them on the package's own files before it zips them;
 # docs/33 stage 0). Throws at the first failure.
-#   1. the launcher: no click area drawn that nothing handles (check_launcher_hits.py)
+#   1. the launcher: no click area drawn that nothing handles (check_launcher_hits.py); the loader: no game address
+#      written into its shared code (check_addresses.py)
 #   2. the launcher draws its 9 pages for both games in both languages (--snap) and exits cleanly; with -LauncherBaseline
 #      the pictures must be the same pixel for pixel as those saved there (-SaveLauncher <folder> saves them)
 #   3. each game program on the player's own unpacked games (never in the repository) runs to the timeout from an empty
@@ -29,6 +30,9 @@ try {
     # 1
     & python -I "$root\tools\check_launcher_hits.py" "$root\launcher\src\main.cpp"
     if ($LASTEXITCODE) { throw 'the launcher has a click area nothing handles' }
+    # 1b: no game address written into the loader's shared code (check_addresses.py; docs/33 stage 1)
+    & python -I "$root\tools\check_addresses.py"
+    if ($LASTEXITCODE) { throw "a game's address is written into the loader's shared code" }
 
     # 2: a copy of the launcher in a folder of its own (it writes launcher.ini beside itself). A game program running
     # anywhere adds "the game is running" to the settings pages, so the pictures would not compare: refused then.

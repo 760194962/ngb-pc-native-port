@@ -317,7 +317,7 @@ LONG CALLBACK vectored_handler(EXCEPTION_POINTERS *ep)
         c->Dr6 &= ~8u;
         uint32_t eip = c->Eip;
         static uint32_t seen[64], counts[64], total;
-        if (eip >= 0x10000 && eip < 0x587a40 && total < 400) { // game code only (the HLE writes the buffer too)
+        if (in_xbe_image(eip) && total < 400) { // the program's code only (the HLE writes the buffer too)
             int k = 0;
             while (k < 64 && seen[k] && seen[k] != eip) k++;
             if (k < 64) {
