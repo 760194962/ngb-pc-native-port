@@ -149,6 +149,55 @@ bool g_game_from_default; // no game on the command line: found beside the progr
 constexpr uint32_t kTitleBlack = 0x5443000D, kTitleNg04 = 0x54430003;
 const char *kLauncherName = "Ninja Gaiden Black&2004 PC Launcher.exe";
 
+// Command-line flags that set a black.ini setting for this run: each becomes the file's line "key = value", read by the
+// same code as the file (settings.cpp kSettings) after it, so the file does not override it and settings_save does not
+// write it. value nullptr: the next argument. (docs/33 stage 3: up to then each flag parsed its value its own way, and
+// some clamped it differently from black.ini.) --window, --resolution and --audio, which black.ini cannot say as one
+// line, are below in parse_args.
+struct CliSetting {
+    const wchar_t *flag;
+    const char *key;
+    const char *value;
+};
+const CliSetting kCliSettings[] = {
+    {L"--online", "online", "1"}, // the launcher's Register console
+    {L"--offline", "online", "0"},
+    {L"--online-dns-mode", "online_dns_mode", nullptr}, // insignia / insigniadns / console
+    {L"--online-insigniadns", "online_insigniadns", nullptr},
+    {L"--multicore", "multicore", "1"},
+    {L"--msaa", "msaa", nullptr},
+    {L"--normal-aspect", "widescreen", "0"},
+    {L"--aspect", "aspect", nullptr}, // W:H widescreen shape (Ninja Gaiden Black: 16:9, 16:10, 21:9)
+    {L"--fullscreen", "fullscreen", "1"}, // this run only: neither black.ini's mode nor where its Alt+Enter goes is saved
+    {L"--windowed", "fullscreen", "0"},
+    {L"--fullscreen-res", "fullscreen_res", nullptr},
+    {L"--no-reverb", "reverb", "0"},
+    {L"--reverb-gain", "reverb_gain", nullptr},
+    {L"--compile-budget", "compile_budget", nullptr},
+    {L"--keep-refresh", "exclusive_60hz", "0"},
+    {L"--present-early", "low_latency_present", nullptr},
+    {L"--no-aa", "aa", "0"},
+    {L"--no-seamfill", "seamfill", "0"},
+    {L"--vsync", "vsync", "1"},
+    {L"--perfhud", "perfhud", "1"},
+    {L"--aniso", "aniso", nullptr},
+    {L"--fps", "fps", nullptr},
+    {L"--mouse-sens", "mouse_sens", nullptr},
+    {L"--mouse-invert", "mouse_invert", "1"},
+    {L"--autoaim", "autoaim", "1"},
+    {L"--no-autoaim", "autoaim", "0"},
+    {L"--language", "language", nullptr}, // the console's language, 1-9
+    {L"--fov", "fov", nullptr},
+    {L"--no-movie-skip", "skipanymovie", "0"},
+    {L"--timer-vblank", "timer_vblank", "1"},
+    {L"--gamma", "gamma", nullptr},
+    {L"--gain", "gain", nullptr},
+    {L"--scale", "scale", nullptr},
+    {L"--online-eeprom", "online_eeprom", nullptr}, // Insignia (project/docs/09): these three turn online play on too
+    {L"--online-hdd", "online_hdd", nullptr},
+    {L"--online-dns", "online_dns", nullptr},
+};
+
 bool parse_args()
 {
     int argc = 0;
@@ -162,6 +211,18 @@ bool parse_args()
             out = argv[++i];
             return true;
         };
+        const CliSetting *cs = nullptr;
+        for (const CliSetting &c : kCliSettings)
+            if (a == c.flag) cs = &c;
+        if (cs) {
+            std::wstring v;
+            if (!cs->value && !next(v)) return false;
+            settings_cli_flag(cs->key, cs->value ? std::string(cs->value) : narrow(v));
+            if (a == L"--online-eeprom" || a == L"--online-hdd" || a == L"--online-dns") settings_cli_flag("online", "1");
+            if (!strcmp(cs->key, "fullscreen")) settings_mark_cli("fullscreen_kind"); // nor where Alt+Enter goes
+            if (!strcmp(cs->key, "scale")) settings_mark_cli("render"); // else black.ini's render replaced it (r287)
+            continue;
+        }
         if (a == L"--info") g_cfg.info_only = true;
         else if (a == L"--trace") g_cfg.trace = true;
         else if (a == L"--verbose") g_cfg.verbose = true;
@@ -209,15 +270,6 @@ bool parse_args()
             g_cfg.probe[g_cfg.probe_count++] = (uint32_t)wcstoul(v.c_str(), nullptr, 16);
         }
         else if (a == L"--strict") g_cfg.strict = true;
-        else if (a == L"--online-eeprom" || a == L"--online-hdd" || a == L"--online-dns") { // Insignia (project/docs/09)
-            std::wstring &dst = a == L"--online-eeprom" ? g_cfg.online_eeprom : a == L"--online-hdd" ? g_cfg.online_hdd : g_cfg.online_dns;
-            if (!next(dst)) return false;
-            g_cfg.online = true;
-            settings_mark_cli("online");
-            settings_mark_cli(a == L"--online-eeprom" ? "online_eeprom" : a == L"--online-hdd" ? "online_hdd" : "online_dns");
-        }
-        else if (a == L"--offline") { g_cfg.online = false; settings_mark_cli("online"); }
-        else if (a == L"--online") { g_cfg.online = true; settings_mark_cli("online"); } // the launcher's Register console
         else if (a == L"--online-unplugged") g_cfg.online_unplugged = true; // with the online files: no cable
         else if (a == L"--online-config-out") { if (!next(g_cfg.online_config_out)) return false; }
         else if (a == L"--return-xbe") { if (!next(g_cfg.return_xbe)) return false; }
@@ -225,20 +277,7 @@ bool parse_args()
         else if (a == L"--online-import") { if (!next(g_cfg.online_import)) return false; }
         else if (a == L"--online-new-console") { if (!next(g_cfg.online_new_console)) return false; }
         else if (a == L"--online-dash-from") { if (!next(g_cfg.online_dash_from) || !next(g_cfg.online_dash_out)) return false; }
-        else if (a == L"--online-dns-mode") { // insignia / insigniadns / console (black.ini online_dns_mode)
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.online_dns_console = v == L"console";
-            g_cfg.online_dns_pc = v == L"insigniadns";
-            settings_mark_cli("online_dns_mode");
-        }
-        else if (a == L"--online-insigniadns") {
-            if (!next(g_cfg.online_insigniadns)) return false;
-            settings_mark_cli("online_insigniadns");
-        }
-        else if (a == L"--multicore") { g_cfg.multicore = true; settings_mark_cli("multicore"); }
         else if (a == L"--set" && i + 1 < argc) settings_cli_set(narrow(argv[++i])); // a black.ini line, e.g. --set shadowsoft=0 (tests)
-        else if (a == L"--msaa" && i + 1 < argc) { g_cfg.msaa = std::clamp(_wtoi(argv[++i]), 0, 16); settings_mark_cli("msaa"); }
         else if (a == L"--game-cpu") {
             std::wstring v;
             if (!next(v)) return false;
@@ -246,24 +285,6 @@ bool parse_args()
         }
         else if (a == L"--skip-videos") g_cfg.skip_videos = true;
         else if (a == L"--hud-trace") g_cfg.hud_trace = true;
-        else if (a == L"--normal-aspect") { g_cfg.widescreen = false; settings_mark_cli("widescreen"); }
-        else if (a == L"--aspect") { // W:H widescreen shape (Ninja Gaiden Black: 16:9, 16:10, 21:9)
-            std::wstring v;
-            if (!next(v)) return false;
-            int w = 0, h = 0;
-            if (swscanf_s(v.c_str(), L"%d:%d", &w, &h) == 2 && w > 0 && h > 0) g_cfg.aspect_w = w, g_cfg.aspect_h = h;
-            settings_mark_cli("aspect");
-        }
-        // this run only: neither black.ini's mode nor where its Alt+Enter goes is saved from it
-        else if (a == L"--fullscreen") { g_cfg.display = DisplayMode::Borderless; settings_mark_cli("fullscreen"); settings_mark_cli("fullscreen_kind"); }
-        else if (a == L"--windowed") { g_cfg.display = DisplayMode::Window; settings_mark_cli("fullscreen"); settings_mark_cli("fullscreen_kind"); }
-        else if (a == L"--fullscreen-res") {
-            settings_mark_cli("fullscreen_res");
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.fs_window_res = v == L"window";
-        }
-        else if (a == L"--no-reverb") { g_cfg.reverb = false; settings_mark_cli("reverb"); }
         else if (a == L"--no-fog") g_cfg.no_fog = true;
         else if (a == L"--host-ffp") g_cfg.host_ffp = true;
         else if (a == L"--ffp-vs") g_cfg.ffp_vs = true; // tests: the generated fixed-function vertex shaders (off by default)
@@ -271,16 +292,8 @@ bool parse_args()
         else if (a == L"--log-vsh") g_cfg.log_vsh = true;
         else if (a == L"--no-cpu-tex") g_cfg.cpu_tex = false;
         else if (a == L"--no-saved-volumes") g_cfg.saved_volumes = false;
-        else if (a == L"--compile-budget") {
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.compile_budget_ms = _wtof(v.c_str());
-            settings_mark_cli("compile_budget");
-        }
         else if (a == L"--cpu-tex-verify") g_cfg.cpu_tex_verify = true;
         else if (a == L"--compile-port-shaders") g_cfg.compile_port_shaders = true;
-        else if (a == L"--keep-refresh") { g_cfg.fullscreen_60hz = false; settings_mark_cli("exclusive_60hz"); }
-        else if (a == L"--present-early" && i + 1 < argc) { g_cfg.present_early = _wtoi(argv[++i]) != 0; settings_mark_cli("low_latency_present"); }
         else if (a == L"--vsh-record") {
             if (!next(g_cfg.vsh_record)) return false;
         }
@@ -301,24 +314,7 @@ bool parse_args()
             if (!g_cfg.tsc_divisor) g_cfg.tsc_divisor = 1;
         }
         else if (a == L"--no-ramp") g_cfg.ramp = false;
-        else if (a == L"--no-aa") { g_cfg.aa = false; settings_mark_cli("aa"); }
-        else if (a == L"--no-seamfill") { g_cfg.seam_fill = false; settings_mark_cli("seamfill"); }
-        else if (a == L"--vsync") { g_cfg.vsync = true; settings_mark_cli("vsync"); }
-        else if (a == L"--perfhud") { g_cfg.perfhud = true; settings_mark_cli("perfhud"); }
-        else if (a == L"--aniso") {
-            settings_mark_cli("aniso");
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.aniso = std::clamp(_wtoi(v.c_str()), 1, 16);
-        }
         else if (a == L"--rescale-at") { if (!next(g_cfg.rescale_at)) return false; }
-        else if (a == L"--reverb-gain") {
-            settings_mark_cli("reverb_gain");
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.reverb_gain = (float)_wtof(v.c_str());
-            if (g_cfg.reverb_gain < 0.0f || g_cfg.reverb_gain > 8.0f) g_cfg.reverb_gain = 1.0f;
-        }
         else if (a == L"--background") g_cfg.background = true;
         else if (a == L"--api-count") g_cfg.api_count = true;
         else if (a == L"--trace-fog-ps") g_cfg.trace_fog_ps = true;
@@ -329,50 +325,21 @@ bool parse_args()
             if (!next(v)) return false;
             g_cfg.clip_seconds = (uint32_t)_wtoi(v.c_str());
         }
-        else if (a == L"--fps") {
-            settings_mark_cli("fps");
+        else if (a == L"--audio") { // stereo | mono | surround | ac3 | dts: black.ini's audio_mode, audio_ac3, audio_dts
             std::wstring v;
             if (!next(v)) return false;
-            g_cfg.fps = _wtoi(v.c_str()) == 60 ? 60 : 30;
-        }
-        else if (a == L"--mouse-sens") {
-            settings_mark_cli("mouse_sens");
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.mouse_sens = (float)_wtof(v.c_str());
-            if (g_cfg.mouse_sens < 0.05f || g_cfg.mouse_sens > 50.0f) g_cfg.mouse_sens = 2.0f;
-        } else if (a == L"--mouse-invert") { g_cfg.mouse_invert = true; settings_mark_cli("mouse_invert"); }
-        else if (a == L"--no-autoaim") { g_cfg.autoaim = false; settings_mark_cli("autoaim"); }
-        else if (a == L"--autoaim") { g_cfg.autoaim = true; settings_mark_cli("autoaim"); }
-        else if (a == L"--audio") { // stereo | mono | surround | ac3 | dts (black.ini audio_mode, audio_ac3, audio_dts)
-            settings_mark_cli("audio_mode");
-            settings_mark_cli("audio_ac3");
-            settings_mark_cli("audio_dts");
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.audio_mode = v == L"mono" ? 1 : v == L"surround" ? 2 : 0;
-            g_cfg.audio_ac3 = v == L"ac3";
-            g_cfg.audio_dts = v == L"dts";
-        } else if (a == L"--language") { // the console's language, 1-9 (black.ini language)
-            settings_mark_cli("language");
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.language = std::clamp(_wtoi(v.c_str()), 1, 9);
-        } else if (a == L"--fov") {
-            settings_mark_cli("fov");
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.fov = std::clamp((float)_wtof(v.c_str()), 50.0f, 120.0f);
+            settings_cli_flag("audio_mode", v == L"mono" ? "mono" : v == L"surround" ? "surround" : "stereo");
+            settings_cli_flag("audio_ac3", v == L"ac3" ? "1" : "0");
+            settings_cli_flag("audio_dts", v == L"dts" ? "1" : "0");
         } else if (a == L"--game-override") {
             if (!next(g_cfg.game_override)) return false;
         } else if (a == L"--dump-settings") {
             if (!next(g_cfg.dump_settings)) return false;
         } else if (a == L"--press-file") {
             if (!next(g_cfg.press_file)) return false;
-        } else if (a == L"--no-movie-skip") { g_cfg.skip_movies = false; settings_mark_cli("skipanymovie"); }
+        }
         else if (a == L"--no-sdl-pads") g_cfg.sdl_pads = false;
         else if (a == L"--no-pc-menus") g_cfg.pc_menus = false;
-        else if (a == L"--timer-vblank") { g_cfg.timer_vblank = true; settings_mark_cli("timer_vblank"); }
         else if (a == L"--display-vblank") g_cfg.display_vblank = true;
         else if (a == L"--frame-marker") g_cfg.frame_marker = true;
         else if (a == L"--tear-trace") g_cfg.tear_trace = true;
@@ -386,20 +353,7 @@ bool parse_args()
         else if (a == L"--perf-at") {
             if (!next(g_cfg.perf_at)) return false;
         }
-        else if (a == L"--gamma") {
-            settings_mark_cli("gamma");
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.gamma = (float)_wtof(v.c_str());
-            if (g_cfg.gamma < 0.2f || g_cfg.gamma > 5.0f) g_cfg.gamma = 1.0f;
-        } else if (a == L"--scale") {
-            settings_mark_cli("render");
-            settings_mark_cli("scale"); // else black.ini's scale replaced it (r287)
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.scale = (float)_wtof(v.c_str());
-            if (g_cfg.scale < 0.5f || g_cfg.scale > 10.0f) g_cfg.scale = 3.0f;
-        } else if (a == L"--resolution") {
+        else if (a == L"--resolution") {
             settings_mark_cli("render");
             std::wstring v;
             if (!next(v)) return false;
@@ -420,12 +374,6 @@ bool parse_args()
             g_cfg.window_w = _wtoi(v.c_str());
             size_t x = v.find_first_of(L"xX");
             g_cfg.window_h = x == std::wstring::npos ? 0 : _wtoi(v.c_str() + x + 1); // 0: from the aspect
-        } else if (a == L"--gain") {
-            settings_mark_cli("gain");
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.gain = (float)_wtof(v.c_str());
-            if (g_cfg.gain < 0.2f || g_cfg.gain > 5.0f) g_cfg.gain = 1.0f;
         } else if (a == L"--shot-every") {
             std::wstring v;
             if (!next(v)) return false;
