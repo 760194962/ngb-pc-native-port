@@ -3712,6 +3712,17 @@ LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
 }
 
 // --snap: the window drawn off screen into a PNG
+// --hits FILE (tests, with --snap): every click area the drawing registered, in order (the topmost last), one per line:
+// "id left top right bottom" in the window's own coordinates (tools/launcher_clicks.ps1 clicks each; docs/33 stage 4)
+std::wstring g_hits_out;
+void write_hits()
+{
+    FILE *f = nullptr;
+    if (_wfopen_s(&f, g_hits_out.c_str(), L"w") || !f) return;
+    for (const Hit &h : g_hits) fprintf(f, "%d %.1f %.1f %.1f %.1f\n", h.id, h.r.left, h.r.top, h.r.right, h.r.bottom);
+    fclose(f);
+}
+
 int snap(const wchar_t *out, int page)
 {
     g.page = (Page)std::min(std::max(page, 0), kPageCount - 1);
@@ -3727,6 +3738,7 @@ int snap(const wchar_t *out, int page)
     rt->BeginDraw();
     Painter pt{rt, hero, texture, pay};
     pt.draw();
+    if (!g_hits_out.empty()) write_hits();
     HRESULT hr = rt->EndDraw();
     IWICStream *st = nullptr;
     IWICBitmapEncoder *enc = nullptr;
@@ -3808,6 +3820,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
         }
         if (!wcscmp(argv[i], L"--show-ask") && i + 1 < argc) g.ask = _wtoi(argv[i + 1]); // with --snap: a confirmation (4 reset)
         if (!wcscmp(argv[i], L"--tab") && i + 1 < argc) g.ctl_tab = _wtoi(argv[i + 1]); // with --snap: the Controls page's tab
+        if (!wcscmp(argv[i], L"--hits") && i + 1 < argc) g_hits_out = argv[i + 1]; // with --snap: the click areas (write_hits)
+        if (!wcscmp(argv[i], L"--page") && i + 1 < argc) // tests: the window opens on page N (tools/launcher_clicks.ps1)
+            g.page = (Page)std::min(std::max(_wtoi(argv[i + 1]), 0), kPageCount - 1);
         if (!wcscmp(argv[i], L"--show-list") && i + 1 < argc) { // with --snap: a drop-down list open (gpu | res | mode | aspect | window | padmapN)
             const wchar_t *v = argv[i + 1];
             if (!wcsncmp(v, L"padmap", 6) && v[6]) g.list_open = kHitPadMap + _wtoi(v + 6) * 16;
