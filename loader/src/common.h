@@ -142,6 +142,8 @@ struct Config {
     std::wstring menu_cache;    // the port's rebuilt front-end files (fe/pages.cpp), served like --game-override after it
     bool pc_menus = true;       // build the in-game PC SETTINGS pages (--no-pc-menus: the game's own menus only)
     std::wstring press_file;    // --press-file (tests): presses and screenshot requests appended by a driver
+    std::wstring dump_settings; // --dump-settings FILE (tests): the settings as parsed (black.ini lines, the keys the
+                                // command line set) written there, then exit (settings.cpp settings_dump; docs/33 stage 3)
     int fps = 60;              // 60 (default): swap interval TWO paced as ONE, world step 1/60 s, weapon refire kept at
                                // whole 1/30 s steps (timing.cpp); --fps 30 = the original
     // Menu choices for widescreen and fps, which the game reads at boot: saved to black.ini for the next run while

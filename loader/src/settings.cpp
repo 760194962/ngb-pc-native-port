@@ -258,3 +258,15 @@ void write_all(FILE *f)
     padkeys::save_ini(f);
     bindings::save_ini(f);
 }
+
+void settings_dump(const std::wstring &path)
+{
+    FILE *f = nullptr;
+    if (_wfopen_s(&f, path.c_str(), L"w") || !f) return;
+    for (auto &kv : all_lines()) fputs(kv.second.c_str(), f);
+    std::vector<std::string> keys(g_cli.begin(), g_cli.end());
+    fputs("# set by the command line:", f);
+    for (const std::string &k : keys) fprintf(f, " %s", k.c_str());
+    fputs("\n", f);
+    fclose(f);
+}

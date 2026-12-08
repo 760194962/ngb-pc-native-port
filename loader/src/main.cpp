@@ -365,6 +365,8 @@ bool parse_args()
             g_cfg.fov = std::clamp((float)_wtof(v.c_str()), 50.0f, 120.0f);
         } else if (a == L"--game-override") {
             if (!next(g_cfg.game_override)) return false;
+        } else if (a == L"--dump-settings") {
+            if (!next(g_cfg.dump_settings)) return false;
         } else if (a == L"--press-file") {
             if (!next(g_cfg.press_file)) return false;
         } else if (a == L"--no-movie-skip") { g_cfg.skip_movies = false; settings_mark_cli("skipanymovie"); }
@@ -738,6 +740,10 @@ int run(void *reserve, unsigned reserve_size)
     if (!parse_args()) {
         usage();
         return 2;
+    }
+    if (!g_cfg.dump_settings.empty()) {
+        settings_dump(g_cfg.dump_settings);
+        return 0;
     }
     if (g_cfg.info_only) {
         std::string err;
