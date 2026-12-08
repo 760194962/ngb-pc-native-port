@@ -5,12 +5,13 @@
 #include <cstdio>
 #include <string>
 
+#include "input/keynames.h"
+
 namespace bindings {
 
 constexpr int kSlots = 2; // keys per action
-// A key: a Windows virtual-key code (mouse buttons are VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1/2), or one
-// of these.
-enum : uint16_t { KEY_NONE = 0, KEY_WHEEL_UP = 0x100, KEY_WHEEL_DOWN = 0x101 };
+// A key: a Windows virtual-key code or one of keynames.h's (the wheel)
+using keynames::KEY_NONE, keynames::KEY_WHEEL_UP, keynames::KEY_WHEEL_DOWN;
 
 struct Action {
     const char *ini;     // black.ini: key_<ini> = Key[,Key]
@@ -26,8 +27,6 @@ bool fixed(int action, int slot); // Esc is always the first pause key (it also 
 std::wstring key_name(uint16_t k);
 
 bool load_ini(const char *key, const char *value); // black.ini lines key_<ini>; false if not one of ours
-std::string key_ini(uint16_t k);                    // a key's black.ini spelling ("Space", "J", "F5", "0xBA")
-uint16_t key_from_ini(const std::string &s);       // and back (0: none or unknown)
 void save_ini(FILE *f);
 
 // Once per pad poll (input/xinput.cpp): in play, the bound keys and mouse buttons pressed into the Xbox pad, through

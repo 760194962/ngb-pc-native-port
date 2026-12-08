@@ -58,6 +58,7 @@ add_library(blackrt SHARED
   src/input/mouselook.cpp
   src/input/autoaim.cpp
   src/input/bindings.cpp
+  src/input/keynames.cpp
   src/input/padkeys.cpp
   src/input/mouse.cpp
   src/input/movies.cpp

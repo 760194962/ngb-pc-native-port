@@ -1,6 +1,6 @@
 #include "input/padkeys.h"
 
-#include "input/bindings.h"
+#include "input/keynames.h"
 
 #include <windows.h>
 
@@ -77,8 +77,8 @@ bool load_ini(const char *key, const char *value)
         if (i < 0) return true; // a kb_ line this build does not know
         std::string v = value;
         size_t comma = v.find(',');
-        g_keys[i][0] = bindings::key_from_ini(v.substr(0, comma));
-        g_keys[i][1] = comma == std::string::npos ? 0 : bindings::key_from_ini(v.substr(comma + 1));
+        g_keys[i][0] = keynames::from_ini(v.substr(0, comma));
+        g_keys[i][1] = comma == std::string::npos ? 0 : keynames::from_ini(v.substr(comma + 1));
         return true;
     }
     if (!strncmp(key, "padmap_", 7)) {
@@ -93,8 +93,8 @@ void save_ini(FILE *f)
 {
     ensure_defaults();
     for (int i = 0; i < kInputs; i++) {
-        std::string v = bindings::key_ini(g_keys[i][0]);
-        if (g_keys[i][1]) v += "," + bindings::key_ini(g_keys[i][1]);
+        std::string v = keynames::ini_name(g_keys[i][0]);
+        if (g_keys[i][1]) v += "," + keynames::ini_name(g_keys[i][1]);
         fprintf(f, "kb_%s = %s\n", kIni[i], v.c_str());
     }
     for (int i = 0; i < kButtons; i++)
