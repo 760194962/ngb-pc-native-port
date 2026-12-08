@@ -3,7 +3,9 @@
 #   1. the launcher: no click area drawn that nothing handles (check_launcher_hits.py); the loader: no game address
 #      written into its shared code (check_addresses.py)
 #   2. the launcher draws its 9 pages for both games in both languages (--snap) and exits cleanly; with -LauncherBaseline
-#      the pictures must be the same pixel for pixel as those saved there (-SaveLauncher <folder> saves them)
+#      the pictures must be the same pixel for pixel as those saved there (-SaveLauncher <folder> saves them).
+#      -LauncherFull adds what opens over the pages: the "?" panels, the confirmations, the drop-down lists (for a change
+#      to the launcher; about 380 pictures, a few minutes)
 #   3. each game program on the player's own unpacked games (never in the repository) runs to the timeout from an empty
 #      hard disk: no unimplemented function, no unhandled exception, at least 300 frames, its load meter timing some
 #      Direct3D functions. -Games names the folder holding x21\ (Ninja Gaiden Black Hurricane vb-zh-x2.1) and ng04\
@@ -12,7 +14,7 @@
 # The games run on the integrated GPU (-Gpu 1, Windows' per-program preference, removed afterwards; 2 = the dedicated one).
 #   tools\ngb_checks.ps1 -Bin <folder of the programs> -Games <folder> [-Ng04UpdateHdd <hdd>] [-NoGames] [-Seconds 40]
 param([Parameter(Mandatory = $true)][string]$Bin, [string]$Games, [string]$Ng04UpdateHdd, [switch]$NoGames, [int]$Seconds = 40,
-      [int]$Gpu = 1, [string]$LauncherBaseline, [string]$SaveLauncher)
+      [int]$Gpu = 1, [string]$LauncherBaseline, [string]$SaveLauncher, [switch]$LauncherFull)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $Bin = (Resolve-Path -LiteralPath $Bin).Path
@@ -36,26 +38,52 @@ try {
 
     # 2: a copy of the launcher in a folder of its own (it writes launcher.ini beside itself). A game program running
     # anywhere adds "the game is running" to the settings pages, so the pictures would not compare: refused then.
-    $running = @(Get-Process | Where-Object { $_.ProcessName -match '^Ninja Gaiden' })
-    if ($running) { throw "a game program is running ($(($running | ForEach-Object ProcessName) -join ', ')): close it first, the launcher's pages show it" }
+    # The launcher tells it by the window class BlackLoaderWindow, which Dead or Alive's port uses too: a picture is taken
+    # when no such window is open (waiting up to 10 minutes) and taken again when one opened meanwhile.
+    Add-Type -Namespace NgbChecks -Name Win -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern System.IntPtr FindWindowW(string c, string t);'
+    function Game-Window { [NgbChecks.Win]::FindWindowW('BlackLoaderWindow', $null) -ne [IntPtr]::Zero }
+    function Wait-NoGame {
+        $until = (Get-Date).AddMinutes(10)
+        while (Game-Window) {
+            if ((Get-Date) -gt $until) { throw 'a game window (BlackLoaderWindow: this port or Dead or Alive''s) stayed open 10 minutes: the launcher''s pages show it' }
+            Start-Sleep -Seconds 2
+        }
+    }
     $l = "$work\launcher"
     New-Item -ItemType Directory -Force $l | Out-Null
     Copy-Item -LiteralPath "$Bin\Ninja Gaiden Black&2004 PC Launcher.exe" $l
     $exe = "$l\Ninja Gaiden Black&2004 PC Launcher.exe"
+    # Each picture: a page, and with -LauncherFull also what opens over the pages (every "?" panel, every confirmation,
+    # every drop-down list on the pages that hold them, the pad tab): what a change to the launcher's clicks must keep
+    $shots = [System.Collections.Generic.List[object]]::new()
+    foreach ($p in 0..8) { $shots.Add(@("p$p", @("$p"))) }
+    if ($LauncherFull) {
+        foreach ($h in @('image', 'installed', 'register') + (0..27 | ForEach-Object { "$_" })) { $shots.Add(@("help-$h", @('--show-help', $h, '0'))) }
+        foreach ($a in 1..14) { $shots.Add(@("ask-$a", @('--show-ask', "$a", '0'))) }
+        foreach ($list in 'gpu', 'mode', 'aspect', 'window', 'shadow', 'aniso', 'aa', 'language', 'res', 'uninstall', 'padmap0') {
+            foreach ($p in 1..4) { $shots.Add(@("list-$list-p$p", @('--tab', '1', '--show-list', $list, "$p"))) }
+        }
+        $shots.Add(@('pad-tab', @('--tab', '1', '4')))
+    }
     $n = 0
     foreach ($module in 'black', 'ng04') {
         foreach ($lang in 'zh', 'en') {
-            foreach ($p in 0..8) {
-                $png = "$l\$module-$lang-$p.png"
-                $proc = Start-Process -FilePath $exe -ArgumentList '--module', $module, '--lang', $lang, '--snap', "`"$png`"", $p -WorkingDirectory $l -PassThru -Wait
+            foreach ($s in $shots) {
+                $png = "$l\$module-$lang-$($s[0]).png"
+                $page = $s[1][-1]
+                $opts = @($s[1] | Select-Object -SkipLast 1)
+                do {
+                    Wait-NoGame
+                    $proc = Start-Process -FilePath $exe -ArgumentList (@('--module', $module, '--lang', $lang) + $opts + @('--snap', "`"$png`"", $page)) -WorkingDirectory $l -PassThru -Wait
+                } while (Game-Window)
                 if ($proc.ExitCode -or -not (Test-Path -LiteralPath $png) -or (Get-Item -LiteralPath $png).Length -lt 10000) {
-                    throw "the launcher did not draw page $p of $module in $lang (exit $($proc.ExitCode))"
+                    throw "the launcher did not draw $($s[0]) of $module in $lang (exit $($proc.ExitCode))"
                 }
                 $n++
             }
         }
     }
-    "launcher: $n pages drawn (9 pages, both games, both languages)"
+    "launcher: $n pictures drawn ($($shots.Count) per game and language$(if ($LauncherFull) { ': pages, panels, confirmations, lists' } else { ': the 9 pages' }))"
     if ($SaveLauncher) {
         New-Item -ItemType Directory -Force $SaveLauncher | Out-Null
         Copy-Item "$l\*.png" $SaveLauncher -Force
