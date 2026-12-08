@@ -70,7 +70,7 @@ def main():
             else:
                 p = params
             if len(p.split()) != len(params.split()):
-                # LTCG dropped or added parameters: BLACK's implementation cannot take the call as is (ngb/d3d_ngb.cpp wraps it)
+                # LTCG dropped or added parameters: BLACK's implementation cannot take the call as is (games/ngb/d3d_ngb.cpp wraps it)
                 print('  needs a wrapper (parameter count %d, BLACK %d): %s at 0x%08x' % (len(p.split()), len(params.split()), s['name'], s['addr']))
                 continue
             out.append('{0x%08xu, "%s", (void *)&%s, "%s", %s}, // BLACK %s "%s"' % (s['addr'], s['name'], impl, p, ret, addr, params))

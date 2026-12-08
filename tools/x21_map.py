@@ -30,7 +30,7 @@ X21_TABLES = {
     'resources': ('d3d/resources.cpp', 'kNgbTable'),
     'dsound': ('audio/dsound.cpp', 'kNgbTable'),
     'input': ('input/xinput.cpp', 'kNgbTable'),
-    'ngbextra': ('ngb/d3d_ngb.cpp', 'kTable'),
+    'ngbextra': ('games/ngb/d3d_ngb.cpp', 'kTable'),
 }
 _BRACE = re.compile(r'^\s*\{0x([0-9a-fA-F]+)u,\s*"([^"]+)",\s*\(void \*\)&(\w+),\s*"([^"]*)",\s*(true|false)\}')
 _MACRO = re.compile(r'^\s*(H|HN)\(0x([0-9a-fA-F]+),\s*(?:"([^"]+)",\s*)?(\w+),\s*"([^"]*)",\s*(true|false)\)')

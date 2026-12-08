@@ -68,7 +68,7 @@ TUS = {
     'resources': ('d3d/resources.cpp', 'hle_resource_table_aux'),
     'dsound': ('audio/dsound.cpp', 'hle_dsound_table_aux'),
     'input': ('input/xinput.cpp', 'hle_input_table_aux'),
-    'ngbextra': ('ngb/d3d_ngb.cpp', 'hle_ngb_extra_table_aux'),
+    'ngbextra': ('games/ngb/d3d_ngb.cpp', 'hle_ngb_extra_table_aux'),
 }
 ENTRY = re.compile(r'^\s*(H|HN)\((0x[0-9a-fA-F]+),\s*(?:"([^"]+)",\s*)?(\w+),\s*"([^"]*)",\s*(true|false)\)')
 
