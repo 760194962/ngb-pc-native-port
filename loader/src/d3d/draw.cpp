@@ -1309,32 +1309,23 @@ struct DrawCtx {
 // --debug-draws N: describe the first N draws (vertex data, constants, key states).
 std::atomic<int> g_debug_draws{-1};
 
-// The game code above a draw: return addresses into the XBE's game code found on the stack (values right after a
-// call instruction), nearest first. A heuristic, like the profiler's: stale values happen.
-// End of the game's own code: the D3D section's start (BLACK 0x269000, Ninja Gaiden Black x2.1 0x3C5100).
-static uint32_t game_code_end()
+// The game code above a draw: return addresses into the XBE's game code (image.cpp in_game_code) found on the stack (values
+// right after a call instruction), nearest first. A heuristic, like the profiler's: stale values happen.
+static bool game_return_address(uint32_t v)
 {
-    if (const Xbe *x = image_xbe())
-        for (const XbeSection &s : x->sections)
-            if (s.name == "D3D") return s.vaddr;
-    return 0x00269000;
+    if (!in_game_code(v - 6) || !in_game_code(v)) return false; // the call before it is game code too
+    const uint8_t *c = (const uint8_t *)(uintptr_t)v;
+    return c[-5] == 0xE8 || (c[-2] == 0xFF && (c[-1] & 0x38) == 0x10) || (c[-3] == 0xFF && (c[-2] & 0x38) == 0x10) ||
+           (c[-6] == 0xFF && (c[-5] & 0x38) == 0x10);
 }
 
 std::string game_callers(const uint32_t *sp)
 {
     const uint32_t *top = (const uint32_t *)((NT_TIB *)NtCurrentTeb())->StackBase;
-    static const uint32_t code_end = game_code_end();
     std::string out;
     int found = 0;
-    for (const uint32_t *p = sp; p < top && p < sp + 0x800 && found < 5; p++) {
-        uint32_t v = *p;
-        if (v < 0x00011005 || v >= code_end) continue; // game code (.text and the libraries before D3D)
-        const uint8_t *c = (const uint8_t *)(uintptr_t)v;
-        bool call = c[-5] == 0xE8 || (c[-2] == 0xFF && (c[-1] & 0x38) == 0x10) || (c[-3] == 0xFF && (c[-2] & 0x38) == 0x10) ||
-                    (c[-6] == 0xFF && (c[-5] & 0x38) == 0x10);
-        if (!call) continue;
-        out += (found++ ? " < " : "") + sym_name(v);
-    }
+    for (const uint32_t *p = sp; p < top && p < sp + 0x800 && found < 5; p++)
+        if (game_return_address(*p)) out += (found++ ? " < " : "") + sym_name(*p);
     return out;
 }
 
@@ -1342,16 +1333,9 @@ std::string game_callers(const uint32_t *sp)
 int first_game_callers(const uint32_t *sp, uint32_t *out, int max)
 {
     const uint32_t *top = (const uint32_t *)((NT_TIB *)NtCurrentTeb())->StackBase;
-    static const uint32_t code_end = game_code_end();
     int found = 0;
-    for (const uint32_t *p = sp; p < top && p < sp + 0x800 && found < max; p++) {
-        uint32_t v = *p;
-        if (v < 0x00011005 || v >= code_end) continue;
-        const uint8_t *c = (const uint8_t *)(uintptr_t)v;
-        if (c[-5] == 0xE8 || (c[-2] == 0xFF && (c[-1] & 0x38) == 0x10) || (c[-3] == 0xFF && (c[-2] & 0x38) == 0x10) ||
-            (c[-6] == 0xFF && (c[-5] & 0x38) == 0x10))
-            out[found++] = v;
-    }
+    for (const uint32_t *p = sp; p < top && p < sp + 0x800 && found < max; p++)
+        if (game_return_address(*p)) out[found++] = *p;
     return found;
 }
 
@@ -1978,7 +1962,7 @@ bool begin_draw(DrawCtx &ctx, uint32_t xprim)
         uint32_t caller = 0; // the first game .text return address above us: which game routine submitted the draw
         const uint32_t *sp = (const uint32_t *)_AddressOfReturnAddress();
         for (int i = 0; i < 160 && sp + i < stack_top && !caller; i++)
-            if (sp[i] >= 0x00011000 && sp[i] < 0x0037A480) caller = sp[i];
+            if (in_game_code(sp[i])) caller = sp[i];
         flash_record_draw(caller, (uint32_t)(uintptr_t)g_st.textures[0], g_st.vertex_shader);
     }
     flash_count_draw(g_st.render_target == nullptr || is_backbuffer(g_st.render_target), g_st.vertex_shader & 1, g_st.pixel_shader != 0);

@@ -20,6 +20,39 @@ constexpr uint32_t PAGE = 0x1000;
 
 const Xbe *image_xbe() { return g_xbe; }
 
+namespace {
+
+struct CodeRanges {
+    uint32_t game_begin = 0, game_end = 0, image_begin = 0, image_end = 0;
+};
+
+// Read once from the program mapped (image_map runs before anything looks at a stack)
+const CodeRanges &code_ranges()
+{
+    static const CodeRanges r = [] {
+        CodeRanges c;
+        if (!g_xbe || g_xbe->sections.empty()) return c;
+        c.image_begin = g_xbe->base;
+        c.image_end = g_xbe->base + g_xbe->size_of_image;
+        c.game_begin = g_xbe->sections.front().vaddr;
+        c.game_end = c.image_end;
+        for (const XbeSection &s : g_xbe->sections)
+            if (s.name == "D3D") {
+                c.game_end = s.vaddr;
+                break;
+            }
+        logf("image: game code 0x%08x-0x%08x, the image 0x%08x-0x%08x (stacks' return addresses told by these)", c.game_begin,
+             c.game_end, c.image_begin, c.image_end);
+        return c;
+    }();
+    return r;
+}
+
+} // namespace
+
+bool in_game_code(uint32_t addr) { return addr >= code_ranges().game_begin && addr < code_ranges().game_end; }
+bool in_xbe_image(uint32_t addr) { return addr >= code_ranges().image_begin && addr < code_ranges().image_end; }
+
 bool image_map(const Xbe &xbe)
 {
     g_xbe = &xbe;
@@ -106,6 +139,7 @@ bool image_map(const Xbe &xbe)
     }
     logf("image: XBE mapped at 0x%08x-0x%08x, %d of %zu sections preloaded", xbe.base, xbe.base + xbe.size_of_image, loaded,
          xbe.sections.size());
+    code_ranges(); // logged now, read by other threads later
     return true;
 }
 
