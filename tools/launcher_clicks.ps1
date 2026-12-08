@@ -38,7 +38,8 @@ foreach ($l in 'gpu', 'mode', 'aspect', 'window', 'shadow', 'aniso', 'aa', 'lang
     foreach ($p in 1..4) { $states["list-$l-p$p"] = @('--tab', '1', '--show-list', $l, "$p") }
 }
 
-$work = "$Out\_work"
+# the same folder for every run, so the paths the launcher shows (the game folder below it) are the same in two runs
+$work = "$root\dist\_clicks_work"
 foreach ($module in $Modules) {
     # 1: each state's click areas
     $hd = "$Out\hits-$module"
