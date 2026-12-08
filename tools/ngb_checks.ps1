@@ -8,13 +8,16 @@
 #      to the launcher; about 380 pictures, a few minutes)
 #   3. each game program on the player's own unpacked games (never in the repository) runs to the timeout from an empty
 #      hard disk: no unimplemented function, no unhandled exception, at least 300 frames, its load meter timing some
-#      Direct3D functions. -Games names the folder holding x21\ (Ninja Gaiden Black Hurricane vb-zh-x2.1) and ng04\
-#      (Ninja Gaiden 2004's disc); -Ng04UpdateHdd a hard disk folder with 2004's title update installed (TDATA\54430003\$u),
-#      copied for its run. A game missing is skipped with a warning. Without -Games, 3 is refused unless -NoGames says so.
+#      Direct3D functions. -Games names the folder holding the installed games, one folder each: every one found is run,
+#      by the program its title ID calls for. -Ng04UpdateHdd: a hard disk folder with 2004's title update installed
+#      (TDATA\54430003\$u), copied for a second run of the US disc 1.02.04. Without -Games, 3 is refused unless -NoGames says so.
+#      Each run's setup lines (build, tables, patches, hooks) are kept with -SaveGames <folder> and must match those in
+#      -GameBaseline <folder>.
 # The games run on the integrated GPU (-Gpu 1, Windows' per-program preference, removed afterwards; 2 = the dedicated one).
 #   tools\ngb_checks.ps1 -Bin <folder of the programs> -Games <folder> [-Ng04UpdateHdd <hdd>] [-NoGames] [-Seconds 40]
 param([Parameter(Mandatory = $true)][string]$Bin, [string]$Games, [string]$Ng04UpdateHdd, [switch]$NoGames, [int]$Seconds = 40,
-      [int]$Gpu = 1, [string]$LauncherBaseline, [string]$SaveLauncher, [switch]$LauncherFull)
+      [int]$Gpu = 1, [string]$LauncherBaseline, [string]$SaveLauncher, [switch]$LauncherFull,
+      [string]$SaveGames, [string]$GameBaseline)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $Bin = (Resolve-Path -LiteralPath $Bin).Path
@@ -22,6 +25,8 @@ $Bin = (Resolve-Path -LiteralPath $Bin).Path
 if ($Games) { $Games = (Resolve-Path -LiteralPath $Games).Path }
 if ($Ng04UpdateHdd) { $Ng04UpdateHdd = (Resolve-Path -LiteralPath $Ng04UpdateHdd).Path }
 if ($LauncherBaseline) { $LauncherBaseline = (Resolve-Path -LiteralPath $LauncherBaseline).Path }
+if ($GameBaseline) { $GameBaseline = (Resolve-Path -LiteralPath $GameBaseline).Path }
+if ($SaveGames) { $SaveGames = [IO.Path]::GetFullPath((Join-Path (Get-Location).Path $SaveGames)) }
 if ($SaveLauncher) { $SaveLauncher = [IO.Path]::GetFullPath((Join-Path (Get-Location).Path $SaveLauncher)) }
 if (-not $Games -and -not $NoGames) { throw 'name the unpacked games with -Games <folder>, or say -NoGames to leave the game checks out' }
 # On the project's drive, not C:
@@ -96,14 +101,28 @@ try {
 
     # 3
     if ($Games) {
-        $runs = @(
-            @{ exe = 'Ninja Gaiden Black.exe'; xbe = 'x21\default.xbe'; name = 'Ninja Gaiden Black (x2.1)'; hdd = '' },
-            @{ exe = 'Ninja Gaiden.exe'; xbe = 'ng04\default.xbe'; name = 'Ninja Gaiden 2004 (disc)'; hdd = '' },
-            @{ exe = 'Ninja Gaiden.exe'; xbe = 'ng04\default.xbe'; name = 'Ninja Gaiden 2004 (title update)'; hdd = $Ng04UpdateHdd })
+        # Every installed game under -Games (a folder with default.xbe and the game's files; one with the program alone is
+        # skipped), each by its own program (the XBE's title ID: 54430003 Ninja Gaiden 2004, else Ninja Gaiden Black), so a
+        # build added to the port is run as soon as its files are there (docs/34 §3). 2004 also with its title update.
+        $runs = @()
+        foreach ($dir in Get-ChildItem -LiteralPath $Games -Directory | Sort-Object Name) {
+            $x = Join-Path $dir.FullName 'default.xbe'
+            if (-not (Test-Path -LiteralPath $x)) { continue }
+            if (@(Get-ChildItem -LiteralPath $dir.FullName -File).Count + @(Get-ChildItem -LiteralPath $dir.FullName -Directory).Count -lt 6) {
+                Write-Warning "$($dir.Name): default.xbe without the game's files, skipped"
+                continue
+            }
+            $b = [IO.File]::ReadAllBytes($x)
+            $cert = [BitConverter]::ToUInt32($b, 0x118) - [BitConverter]::ToUInt32($b, 0x104)
+            $ng04 = [BitConverter]::ToUInt32($b, [int]$cert + 8) -eq 0x54430003
+            $exe = if ($ng04) { 'Ninja Gaiden.exe' } else { 'Ninja Gaiden Black.exe' }
+            $runs += @{ exe = $exe; xbe = "$($dir.Name)\default.xbe"; name = $dir.Name; hdd = '' }
+            # the title update runs instead of the US disc's 1.02.04 only (loader main.cpp; the certificate's version, +0xAC)
+            if ($ng04 -and $Ng04UpdateHdd -and [BitConverter]::ToUInt32($b, [int]$cert + 0xAC) -eq 0x10204) { $runs += @{ exe = $exe; xbe = "$($dir.Name)\default.xbe"; name = "$($dir.Name) title update"; hdd = $Ng04UpdateHdd } }
+        }
+        if (-not $runs) { throw "no installed game under $Games" }
         foreach ($r in $runs) {
             $xbe = Join-Path $Games $r.xbe
-            if (-not (Test-Path -LiteralPath $xbe)) { Write-Warning "$($r.name): no $xbe, skipped"; continue }
-            if ($r.name -match 'title update' -and -not $r.hdd) { Write-Warning "$($r.name): no -Ng04UpdateHdd, skipped"; continue }
             # the program, its runtime and seed files in a folder of their own (the caches it writes stay there)
             $d = "$work\game"
             Remove-Item -Recurse -Force -LiteralPath $d -ErrorAction SilentlyContinue
@@ -135,7 +154,26 @@ try {
                 Copy-Item -LiteralPath $log $keep -ErrorAction SilentlyContinue
                 throw "$($r.name): $faults faults, $([int]$frames) frames, $timed Direct3D functions timed, ran to the timeout: $timeout (exit $($proc.ExitCode); log $keep)"
             }
-            "$($r.name): $Seconds s, $frames frames, $timed Direct3D functions timed, no faults"
+            # What the program was given before it started: its build, tables, patches and hooks, as the log's setup lines say
+            # (docs/34 §3: a patch quietly not installed shows nowhere else). Kept with -SaveGames, compared with -GameBaseline.
+            $setup = @()
+            foreach ($line in (Get-Content -LiteralPath $log)) {
+                $t = $line -replace '^\s*[\d.]+ \[\s*\d+\] ', ''
+                if ($t -match '^starting XBE entry point') { break }
+                if ($t -match '^(xbe: sha256|fs patch:|kernel: |hooks:|\[dsound\] I3DL2|game load:|fiber:|rdtsc:|exit menu:|ng04 exit menu:|music 5\.1:|\[cputex\]|\[sound\]|\[hud\]|live boxes:|image: game code|aspect|wide)') { $setup += $t }
+            }
+            $tag = $r.name -replace '[^\w]', '_'
+            if ($SaveGames) {
+                New-Item -ItemType Directory -Force $SaveGames | Out-Null
+                $setup | Set-Content -LiteralPath "$SaveGames\$tag.setup.txt" -Encoding utf8
+            }
+            if ($GameBaseline) {
+                $base = "$GameBaseline\$tag.setup.txt"
+                if (-not (Test-Path -LiteralPath $base)) { throw "$($r.name): no setup baseline $base" }
+                $diff = Compare-Object (Get-Content -LiteralPath $base) $setup
+                if ($diff) { throw "$($r.name): set up differently from $base`n$(($diff | ForEach-Object { "  $($_.SideIndicator) $($_.InputObject)" }) -join "`n")" }
+            }
+            "$($r.name): $Seconds s, $frames frames, $timed Direct3D functions timed, no faults, $($setup.Count) setup lines$(if ($GameBaseline) { ' as the baseline' })"
         }
     } else { Write-Warning 'the games were not run (-NoGames)' }
 } finally {
