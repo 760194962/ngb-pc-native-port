@@ -7,7 +7,7 @@
 # on the pages that hold it) is first drawn with --snap --hits; tools\launcher_click_plan.py picks the click areas (not
 # those that leave the launcher: file dialogs, the game, the browser, the network, installs). Each click then gets a
 # fresh copy of the launcher in a folder of its own, opened in that state, clicked once in the middle of the area.
-# Takes a while (some 1000 clicks, about 2 s each); a game window open (BlackLoaderWindow) would show on the pages, so
+# Takes a while (some 1000 clicks, about 2 s each; run again on the same -Out, it carries on where it was stopped); a game window open (BlackLoaderWindow) would show on the pages, so
 # none may be.
 param([Parameter(Mandatory = $true)][string]$Exe, [Parameter(Mandatory = $true)][string]$Out, [string[]]$Modules = @('black', 'ng04'),
       [switch]$PlanOnly)
@@ -44,6 +44,7 @@ foreach ($module in $Modules) {
     $hd = "$Out\hits-$module"
     New-Item -ItemType Directory -Force $hd, $work | Out-Null
     foreach ($s in $states.Keys) {
+        if (Test-Path -LiteralPath "$hd\$s.txt") { continue }
         $o = $states[$s]
         $d = "$work\snap"
         Remove-Item -Recurse -Force -LiteralPath $d -ErrorAction SilentlyContinue
@@ -61,6 +62,7 @@ foreach ($module in $Modules) {
     New-Item -ItemType Directory -Force $rd | Out-Null
     foreach ($line in $plan) {
         $s, $id, $x, $y = $line.Split("`t")
+        if (Test-Path -LiteralPath "$rd\$s-$id.txt") { continue } # done by an earlier run that was stopped: carried on
         $o = $states[$s]
         $d = "$work\click"
         Remove-Item -Recurse -Force -LiteralPath $d -ErrorAction SilentlyContinue
