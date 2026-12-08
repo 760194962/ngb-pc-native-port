@@ -10,6 +10,8 @@
 // at each jump are those the target expects (no push between them; 0x302409 pops esi first and its je sees ZF = 0
 // from the Ⓐ test, so it falls into the Ⓑ code).
 #include "build_profile.h"
+#include "games/games.h"
+
 #include "common.h"
 
 #include <windows.h>

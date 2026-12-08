@@ -15,6 +15,8 @@
 // relaunch, the Yes, the cold start), the one whose loads at -0x43, -0x32, -0x19 read fixed addresses is the cold
 // start's, and the volumes are saved at A-5, A-4, A-3. Exactly one in each of the six Black builds and both 2004
 // programs here; any other count or shape leaves the code alone.
+#include "games/games.h"
+
 #include "common.h"
 
 #include <windows.h>

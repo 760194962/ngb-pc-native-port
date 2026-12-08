@@ -18,6 +18,8 @@
 // - The box: FUN_0021C020 (cdecl, a struct whose first u16 is a message number; it adds 0x40000) drawn every frame; the
 //   text comes from FUN_001D5AC0 (eax = message id), answered here for our message. Sounds: FUN_001D31F0(id, 0x40).
 #include "build_profile.h"
+#include "games/games.h"
+
 #include "common.h"
 
 #include <windows.h>

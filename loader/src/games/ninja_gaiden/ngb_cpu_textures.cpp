@@ -13,6 +13,8 @@
 // Texture creation, locking, swizzling and freeing stay the game's. Every texel is one the game's code computed.
 // --cpu-tex-verify runs the loop anyway on a hit and compares it with the kept texels, byte for byte (the log says).
 // --no-cpu-tex leaves the code alone.
+#include "games/games.h"
+
 #include "common.h"
 
 #include <windows.h>

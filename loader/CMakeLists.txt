@@ -43,6 +43,7 @@ add_library(blackrt SHARED
   src/game_load.cpp
   src/games/black/fov.cpp
   src/games/ngb/ngb_aspect.cpp
+  src/games/ngb/ngb_music51.cpp
   src/games/ngb/ngb_exitmenu.cpp
   src/games/ng04/ng04_exitmenu.cpp
   src/games/ninja_gaiden/ngb_livedash.cpp

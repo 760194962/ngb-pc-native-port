@@ -7,6 +7,8 @@
 // window to match (d3d/device.cpp setup_render_scale, open_window). Ninja Gaiden 2004 keeps it at 0x3F5284; the build
 // profile says where (aspect_const).
 #include "build_profile.h"
+#include "games/games.h"
+
 #include "common.h"
 
 #include <windows.h>

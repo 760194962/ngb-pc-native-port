@@ -23,6 +23,8 @@
 // spacing table gets 32 for nine rows; selecting row 8 opens the box instead of FUN_0017B010, and while it is up
 // FUN_0017B3E0 draws it and waits for Ⓐ (exit) or Ⓑ (close) instead of moving the menu.
 #include "build_profile.h"
+#include "games/games.h"
+
 #include "common.h"
 
 #include <windows.h>
