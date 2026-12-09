@@ -13,6 +13,7 @@
 // Texture creation, locking, swizzling and freeing stay the game's. Every texel is one the game's code computed.
 // --cpu-tex-verify runs the loop anyway on a hit and compares it with the kept texels, byte for byte (the log says).
 // --no-cpu-tex leaves the code alone.
+#include "code_patch.h"
 #include "games/games.h"
 
 #include "common.h"
@@ -267,19 +268,6 @@ __declspec(naked) void stub_b()
     }
 }
 
-void write_jmp(uint32_t at, void *to, uint32_t len)
-{
-    auto *p = (uint8_t *)(uintptr_t)at;
-    DWORD old;
-    VirtualProtect(p, len, PAGE_EXECUTE_READWRITE, &old);
-    p[0] = 0xE9;
-    int32_t rel = (int32_t)((uintptr_t)to - (at + 5));
-    memcpy(p + 1, &rel, 4);
-    for (uint32_t i = 5; i < len; i++) p[i] = 0x90;
-    VirtualProtect(p, len, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), p, len);
-}
-
 } // namespace
 
 void install_cpu_textures(uint32_t text_va, uint32_t text_size)
@@ -321,8 +309,8 @@ void install_cpu_textures(uint32_t text_va, uint32_t text_size)
         logf("[cputex] the ripple texture loop's exit is not hook B: left alone");
         return;
     }
-    write_jmp(a, (void *)&stub_a, 6);
-    write_jmp(bsite, (void *)&stub_b, 6);
+    codepatch::branch(a, 0xE9, (const void *)&stub_a, 6);
+    codepatch::branch(bsite, 0xE9, (const void *)&stub_b, 6);
     logf("[cputex] ripple texture loop at 0x%08x hooked: made once, then copied (constants %016llx)%s", func,
          (unsigned long long)g_consts, g_cfg.cpu_tex_verify ? "; verifying every copy" : "");
 }

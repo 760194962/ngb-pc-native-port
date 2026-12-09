@@ -107,8 +107,9 @@ Black (Japan, Korea) (En,Ja)"): code and every game file byte for byte the US re
 and signatures differ; it uses the same tables too. The European release (Redump's "Ninja Gaiden Black (Europe)
 (En,Fr,De,Es,It)") is the same source compiled again for five languages: the functions in the same order, every
 address moved; its tables and addresses are carried over from the US builds' by matching code and checked one by one
-(project/docs/13). It does not have the main menu's EXIT GAME row and the Xbox Live boxes' Ⓐ-as-cancel yet (they
-patch code at the US addresses; the European ones are not all checked yet). The bundled programs are identical in every build:
+(project/docs/13). Ⓐ cancels its Xbox Live boxes as
+in the other builds (checked in its code, not yet tried online); the main menu's EXIT GAME row is not there yet (the release redraws that menu for its five
+languages and the row shows the wrong words; more analysis needed). The bundled programs are identical in every build:
 
 | Bundled program | SHA-256 |
 |---|---|
@@ -134,7 +135,7 @@ launcher to "2004" at the top left; the game installs into a folder of its own, 
 
 Redump's "Ninja Gaiden (USA, Asia) (En,Ja)" runs too: the same 1.02.04 with one byte of the XDK start-up check in each program as signed (the files above have it changed to skip the check). Its `default.xbe` is `86c23d787ecf9f6400b9378544a49b62cfdd478dc04d6ef01ceed2a6429e84c0`, and its downloader, trilogy and updater have their own; updating to 1.06 online works the same.
 
-The European disc 1.10.05 (Redump's "Ninja Gaiden (Europe, Australia) (En,Fr,De,Es,It)") runs too: its `default.xbe` is `a43a7fa7af24a1e1fb4d3e81be3a3bd7f2630d44b66a1a407907d31a075824a1`, and its SNES trilogy `NinjaTomoe.xbe` / `NinjaTrilogy.xbe` are builds of its own (`ed90f512…` / `1c8c4ed6…`). It has no EXIT GAME on the title menu and no Ⓐ to cancel the Xbox Live boxes yet (those patches are written for the US disc's addresses); update 1.06, which comes with the Hurricane Packs, updates the US disc only, so the European disc never runs it (as on the console); the packs on the European disc are untested.
+The European disc 1.10.05 (Redump's "Ninja Gaiden (Europe, Australia) (En,Fr,De,Es,It)") runs too: its `default.xbe` is `a43a7fa7af24a1e1fb4d3e81be3a3bd7f2630d44b66a1a407907d31a075824a1`, and its SNES trilogy `NinjaTomoe.xbe` / `NinjaTrilogy.xbe` are builds of its own (`ed90f512…` / `1c8c4ed6…`). EXIT GAME on the title menu works on it too, and Ⓐ cancels the Xbox Live boxes (checked in its code, not yet tried online); update 1.06, which comes with the Hurricane Packs, updates the US disc only, so the European disc never runs it (as on the console); the packs on the European disc are untested.
 
 - **Hurricane Packs**: on the launcher's Install page, the Hurricane Packs card takes the installer's folder ("Ninja
   Gaiden DLC Installer") and installs it onto the game's hard disk; the game then starts with update 1.06. The same

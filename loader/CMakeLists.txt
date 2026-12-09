@@ -69,6 +69,7 @@ add_library(blackrt SHARED
   src/audio/reverb.cpp
   src/settings.cpp
   src/game_features.cpp
+  src/code_patch.cpp
   src/perf.cpp
   src/sha1.cpp
   src/kernel/ktable.cpp

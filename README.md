@@ -99,8 +99,8 @@
 地址，所以四个版本共用同一套表和修复。日韩版原版是美版为日本 / 韩国地区重新签名的光盘（Redump「Ninja Gaiden Black (Japan, Korea) (En,Ja)」）：
 代码和全部游戏文件与美版逐字节相同，只有程序的证书与签名不同，也用这套表。欧版原版（Redump「Ninja Gaiden Black (Europe) (En,Fr,De,Es,It)」）
 是同一份源码为五种语言重新编译的：函数顺序不变、地址全部移动，它的函数表和地址由工具按代码匹配从美版系列推出并逐项核对
-（project/docs/13）。欧版暂时没有主菜单的「EXIT GAME」和 Xbox Live 对话框的 Ⓐ 取消这两项（它们改的是美版地址上的代码，欧版的对应
-地址还没核对完）。附带程序在各版本里完全相同：
+（project/docs/13）。欧版的 Xbox Live 对话框里 Ⓐ 同样只关框（按代码逐处核对，还没联网实测）；主菜单的「EXIT GAME」
+暂时没有（欧版为五种语言重写了主菜单的绘制，这一行显示的文字不对，还要再分析）。附带程序在各版本里完全相同：
 
 | 附带程序 | SHA-256 |
 |---|---|
@@ -126,7 +126,7 @@
 
 Redump 的「Ninja Gaiden (USA, Asia) (En,Ja)」也支持：同一个 1.02.04，只是各程序里 XDK 启动检查处的 1 个字节保持签名时的原样（上表那套在这里被改成了跳过检查）。它的 `default.xbe` 是 `86c23d787ecf9f6400b9378544a49b62cfdd478dc04d6ef01ceed2a6429e84c0`，下载程序、三部曲、更新程序也各有对应的一份；联网更新到 1.06 同样可用。
 
-欧版光盘 1.10.05（Redump「Ninja Gaiden (Europe, Australia) (En,Fr,De,Es,It)」）也支持：`default.xbe` 是 `a43a7fa7af24a1e1fb4d3e81be3a3bd7f2630d44b66a1a407907d31a075824a1`，附带的 SFC 三部曲 `NinjaTomoe.xbe` / `NinjaTrilogy.xbe` 是它自己的一份（`ed90f512…` / `1c8c4ed6…`），都能运行。欧版暂时没有标题菜单的「EXIT GAME」和 Xbox Live 对话框的 Ⓐ 取消（它们改的是美版地址上的代码）；飓风包附带的 1.06 更新是美版光盘的更新，欧版光盘不会换成它（和原机一样），欧版上的飓风包没有测过。
+欧版光盘 1.10.05（Redump「Ninja Gaiden (Europe, Australia) (En,Fr,De,Es,It)」）也支持：`default.xbe` 是 `a43a7fa7af24a1e1fb4d3e81be3a3bd7f2630d44b66a1a407907d31a075824a1`，附带的 SFC 三部曲 `NinjaTomoe.xbe` / `NinjaTrilogy.xbe` 是它自己的一份（`ed90f512…` / `1c8c4ed6…`），都能运行。标题菜单的 EXIT GAME 在欧版上同样有，Xbox Live 对话框的 Ⓐ 取消也装上了（按代码核对，还没联网实测）；飓风包附带的 1.06 更新是美版光盘的更新，欧版光盘不会换成它（和原机一样），欧版上的飓风包没有测过。
 
 - **飓风包**：启动器「安装」页的飓风包卡片选择安装包文件夹（「Ninja Gaiden DLC Installer」），一键装到游戏硬盘；装好后
   开始游戏就是 1.06 更新版。同一张卡片的「卸载内容」列出硬盘上已装的东西（更新 1.06、飓风包 1 / 2、在游戏里下载的通知等），

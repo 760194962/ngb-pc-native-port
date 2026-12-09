@@ -1,5 +1,6 @@
-// Ninja Gaiden Black x2.1: a ninth main-menu row, 退出游戏 (EXIT GAME), that asks 要退出游戏吗？ Ⓐ是 Ⓑ否 in the game's
-// own green box (the one Ranking shows for "create a new Gamertag") and leaves the program on Ⓐ.
+// Ninja Gaiden Black: a ninth main-menu row, EXIT GAME (退出游戏 in the Chinese builds), that asks "Exit the game?"
+// Ⓐ Yes Ⓑ No in the game's own green box (the one Ranking shows for "create a new Gamertag") and leaves the program on Ⓐ.
+// The addresses are the build's (games/patch_sites.h, NgbExitMenuSites; x2.1's below).
 //
 // The main menu (docs/08, r399-r405):
 // - A list object at 0xC075C0 (FUN_0017A8B0): eight 8-byte rows inline at +0x00 {u32 unlock id, u8 +4 / +5 shown,
@@ -19,40 +20,39 @@
 //   by the Live screens (0x3000BA) as sprites of the 2D lists (r404: message 0x40004 fetched at 0x22D9C2).
 //
 // The patch: the rows move to a nine-row copy here (refreshed after the two writers), row 8 always shown with the
-// message 0x9000E answered as 退出游戏 at FUN_0017A400's own call (0x9000E is Mission mode's name elsewhere); the
+// message 0x9000E answered as EXIT GAME at FUN_0017A400's own call (0x9000E is Mission mode's name elsewhere); the
 // spacing table gets 32 for nine rows; selecting row 8 opens the box instead of FUN_0017B010, and while it is up
-// FUN_0017B3E0 draws it and waits for Ⓐ (exit) or Ⓑ (close) instead of moving the menu.
+// FUN_0017B3E0 draws it and waits for Ⓐ (exit) or Ⓑ (close) instead of moving the menu. Builds without Chinese
+// (the US release, the Japanese x2.1) show the English words.
 #include "build_profile.h"
+#include "code_patch.h"
 #include "games/games.h"
 
 #include "common.h"
-
-#include <windows.h>
 
 #include <cstdint>
 #include <cstring>
 
 extern "C" {
 // Read by the thunks
-volatile uint32_t g_exitmenu_list;      // the list descriptor FUN_0017A400 is laying a row out for
-volatile uint32_t g_exitmenu_dialog;    // 1 while the box is up
-uint32_t g_exitmenu_english;            // 1: English only (a build without Chinese: the US release, the Japanese
-                                        // x2.1; [0xDB9890] is the Chinese builds' language switch)
-uint32_t g_exitmenu_a400_resume = 0x0017A406;
-uint32_t g_exitmenu_6ae0 = 0x001E6AE0;
-uint32_t g_exitmenu_6ae0_resume = 0x001E6AE6;
-uint32_t g_exitmenu_a9c0 = 0x0017A9C0;
-uint32_t g_exitmenu_b570 = 0x0017B570;
-uint32_t g_exitmenu_b010 = 0x0017B010;
-uint32_t g_exitmenu_b3e0_resume = 0x0017B3E7;
-uint32_t g_exitmenu_ae80 = 0x0017AE80;
+volatile uint32_t g_exitmenu_list;   // the list descriptor FUN_0017A400 is laying a row out for
+volatile uint32_t g_exitmenu_dialog; // 1 while the box is up
+uint32_t g_exitmenu_english;         // 1: English only (a build without Chinese)
+uint32_t g_exitmenu_desc;            // the main menu's list descriptor (the object + 0x40)
+// where the thunks go on: the moved entries of the three hooked functions, the functions of the replaced calls
+uint32_t g_exitmenu_layout_go, g_exitmenu_text_go, g_exitmenu_input_go;
+uint32_t g_exitmenu_text, g_exitmenu_enter, g_exitmenu_leave, g_exitmenu_select, g_exitmenu_draw;
 }
 
 namespace {
 
-constexpr uint32_t kMenuObj = 0x00C075C0, kMenuDesc = kMenuObj + 0x40;
-constexpr uint32_t kRowMessage = 0x0009000E;  // the ninth row's text: base 6 + row 8
-constexpr uint32_t kBoxMessage = 0x0004F0E1;  // the box's text (category 4: the green box adds 0x40000 itself)
+const NgbExitMenuSites *g_s;
+
+constexpr uint32_t kRowMessage = 0x0009000E; // the ninth row's text: base 6 + row 8
+constexpr uint32_t kBoxMessage = 0x0004F0E1; // the box's text (category 4: the green box adds 0x40000 itself)
+// the entries of the layout and the text lookup, the same in every build (the input's are the build's)
+constexpr uint8_t kLayoutEntry[] = {0x8B, 0x54, 0x24, 0x08, 0x53, 0x55}; // mov edx,[esp+8]; push ebx; push ebp
+constexpr uint8_t kTextEntry[] = {0x53, 0x8A, 0x5C, 0x24, 0x08, 0x57};   // push ebx; mov bl,[esp+8]; push edi
 
 struct Row {
     uint32_t id;
@@ -73,14 +73,13 @@ const char kBoxEn[] = "Exit the game?\n\n                    @BA Yes   @BB No";
 
 using SoundFn = void(__cdecl *)(int, int);
 using BoxFn = void(__cdecl *)(void *);
-const SoundFn kSound = (SoundFn)(uintptr_t)0x001E3400;
-const BoxFn kBox = (BoxFn)(uintptr_t)0x0022D920;
+void sound(int id) { ((SoundFn)(uintptr_t)g_s->sound)(id, 0x40); }
 
 // The nine rows from the object's eight (after the game wrote them), and the descriptor pointed at them
 extern "C" void __cdecl exitmenu_sync()
 {
-    uint32_t *desc = (uint32_t *)(uintptr_t)kMenuDesc;
-    memcpy(g_rows, (const void *)(uintptr_t)kMenuObj, 8 * sizeof(Row));
+    uint32_t *desc = (uint32_t *)(uintptr_t)g_exitmenu_desc;
+    memcpy(g_rows, (const void *)(uintptr_t)g_s->menu, 8 * sizeof(Row));
     g_rows[8] = {6, {1, 1, 0, 0}}; // unlock id 6 (always), shown, not new
     desc[0] = (uint32_t)(uintptr_t)g_rows;
     desc[1] = 9;
@@ -88,29 +87,25 @@ extern "C" void __cdecl exitmenu_sync()
 
 extern "C" void __cdecl exitmenu_open()
 {
-    // The four resource slots (0x8DBAA8, 0x20 each: state 2 = loaded, +2 the id): Ranking has 0x1E there
-    const uint8_t *slot = (const uint8_t *)(uintptr_t)0x008DBAA8;
-    logf("exit menu: resource slots %02x/%02x %02x/%02x %02x/%02x %02x/%02x (state/id)", slot[0], slot[2], slot[32], slot[34],
-         slot[64], slot[66], slot[96], slot[98]);
-    kSound(5, 0x40);
+    sound(5);
     g_box_frames = 0;
     g_exitmenu_dialog = 1;
-    logf("exit menu: 退出游戏 selected, asking");
+    logf("exit menu: EXIT GAME selected, asking");
 }
 
 // One idle frame of the menu while the box is up: Ⓐ / Ⓑ instead of the menu's input
 extern "C" void __cdecl exitmenu_frame(uint32_t port)
 {
-    uint32_t pressed = *(const uint32_t *)(uintptr_t)(0x00D219A0 + (port & 0xFF) * 0x78 + 8);
+    uint32_t pressed = *(const uint32_t *)(uintptr_t)(g_s->pads + (port & 0xFF) * 0x78 + 8);
     if (g_box_frames++ > 0) { // not the press that opened it
         if (pressed & 0x510) {
             if (!exit_requested()) {
-                kSound(5, 0x40);
+                sound(5);
                 logf("exit menu: yes, leaving");
                 request_exit(0, "EXIT GAME on the main menu");
             }
         } else if (pressed & 0x220) {
-            kSound(3, 0x40);
+            sound(3);
             g_exitmenu_dialog = 0;
             logf("exit menu: no, back to the menu");
         }
@@ -118,33 +113,31 @@ extern "C" void __cdecl exitmenu_frame(uint32_t port)
 }
 
 // The box, after the menu has drawn its rows (so it is on top). Ranking's set-up (FUN_0022D250) gives the box its
-// text: [0x8F9488] = 1 (write the text), [0x8F94CE] = the text column (1, Chinese, when [0xDB9890] is 0), the style
-// [0x43B6C0] / [0x43B4A0] (1 Chinese, 2 English). They are set for this call only and put back.
+// text: [text_on] = 1 (write the text), [column] = the text column (1, Chinese, when x2.1's [language] is 0), the
+// style [style1] / [style2] (1 Chinese, 2 English). They are set for this call only and put back.
 extern "C" void __cdecl exitmenu_draw()
 {
     if (!g_exitmenu_dialog) return;
-    auto *text_on = (uint32_t *)(uintptr_t)0x008F9488;
-    auto *column = (uint8_t *)(uintptr_t)0x008F94CE;
-    auto *style1 = (uint32_t *)(uintptr_t)0x0043B6C0, *style2 = (uint32_t *)(uintptr_t)0x0043B4A0;
-    bool chinese = !g_exitmenu_english && *(const uint8_t *)(uintptr_t)0x00DB9890 == 0;
+    auto *text_on = (uint32_t *)(uintptr_t)g_s->text_on;
+    auto *column = (uint8_t *)(uintptr_t)g_s->column;
+    auto *style1 = (uint32_t *)(uintptr_t)g_s->style1, *style2 = (uint32_t *)(uintptr_t)g_s->style2;
+    bool chinese = !g_exitmenu_english && *(const uint8_t *)(uintptr_t)g_s->language == 0;
     uint32_t old_on = *text_on, old_s1 = *style1, old_s2 = *style2;
     uint8_t old_col = *column;
     *text_on = 1;
     *column = chinese ? 1 : 0;
     *style1 = *style2 = chinese ? 1 : 2;
-    kBox(g_box);
+    ((BoxFn)(uintptr_t)g_s->box)(g_box);
     *text_on = old_on, *column = old_col, *style1 = old_s1, *style2 = old_s2;
 }
 
-// FUN_0017A400's entry (mov edx,[esp+8]; push ebx; push ebp): note the list, then the replaced instructions
+// FUN_0017A400's entry: note the list it lays a row out for, then its own first instructions
 __declspec(naked) void list_thunk()
 {
     __asm {
         mov edx, dword ptr [esp + 8]
         mov dword ptr [g_exitmenu_list], edx
-        push ebx
-        push ebp
-        jmp dword ptr [g_exitmenu_a400_resume]
+        jmp dword ptr [g_exitmenu_layout_go]
     }
 }
 
@@ -154,7 +147,10 @@ __declspec(naked) void row_text_thunk()
     __asm {
         cmp eax, 0x0009000E // kRowMessage (inline assembly takes numbers, not constexpr names)
         jne game
-        cmp dword ptr [g_exitmenu_list], 0x00C07600 // kMenuDesc
+        push edx // kept: LTCG code may count on the lookup leaving it (pop leaves the flags)
+        mov edx, dword ptr [g_exitmenu_desc]
+        cmp dword ptr [g_exitmenu_list], edx
+        pop edx
         jne game
         cmp dword ptr [g_exitmenu_english], 0
         jne english
@@ -166,20 +162,17 @@ __declspec(naked) void row_text_thunk()
         mov eax, offset kRowEn
         ret
     game:
-        jmp dword ptr [g_exitmenu_6ae0]
+        jmp dword ptr [g_exitmenu_text]
     }
 }
 
-// FUN_001E6AE0's entry (push ebx; mov bl,[esp+8]; push edi): the box's text, else the replaced instructions
+// FUN_001E6AE0's entry: the box's text, else its own first instructions
 __declspec(naked) void message_thunk()
 {
     __asm {
         cmp eax, 0x0004F0E1 // kBoxMessage
         je ours
-        push ebx
-        mov bl, byte ptr [esp + 8]
-        push edi
-        jmp dword ptr [g_exitmenu_6ae0_resume]
+        jmp dword ptr [g_exitmenu_text_go]
     ours:
         cmp dword ptr [g_exitmenu_english], 0
         jne english
@@ -194,10 +187,10 @@ __declspec(naked) void message_thunk()
 }
 
 // The calls of the two row writers: the original, then the nine rows refreshed
-__declspec(naked) void a9c0_thunk()
+__declspec(naked) void enter_thunk()
 {
     __asm {
-        call dword ptr [g_exitmenu_a9c0]
+        call dword ptr [g_exitmenu_enter]
         pushad
         call exitmenu_sync
         popad
@@ -205,10 +198,10 @@ __declspec(naked) void a9c0_thunk()
     }
 }
 
-__declspec(naked) void b570_thunk()
+__declspec(naked) void leave_thunk()
 {
     __asm {
-        call dword ptr [g_exitmenu_b570]
+        call dword ptr [g_exitmenu_leave]
         pushad
         call exitmenu_sync
         popad
@@ -227,18 +220,17 @@ __declspec(naked) void select_thunk()
         popad
         ret
     game:
-        jmp dword ptr [g_exitmenu_b010]
+        jmp dword ptr [g_exitmenu_select]
     }
 }
 
-// FUN_0017B3E0's entry (cmp dword ptr [ebx+0xB4],2; stdcall, the port): the box's frame while it is up
+// FUN_0017B3E0's entry (stdcall, the port): the box's frame while it is up, else its own first instructions
 __declspec(naked) void input_thunk()
 {
     __asm {
         cmp dword ptr [g_exitmenu_dialog], 0
         jne box
-        cmp dword ptr [ebx + 0xB4], 2
-        jmp dword ptr [g_exitmenu_b3e0_resume]
+        jmp dword ptr [g_exitmenu_input_go]
     box:
         pushad
         push dword ptr [esp + 0x24] // the port (above the 8 saved registers and the return address)
@@ -256,7 +248,7 @@ __declspec(naked) void draw_thunk()
     __asm {
         cmp dword ptr [g_exitmenu_dialog], 0
         jne box
-        call dword ptr [g_exitmenu_ae80]
+        call dword ptr [g_exitmenu_draw]
     box:
         pushad
         call exitmenu_draw
@@ -265,63 +257,54 @@ __declspec(naked) void draw_thunk()
     }
 }
 
-struct Site {
-    uint32_t addr;
-    uint8_t expect[8];
-    uint32_t len;
-};
-// The bytes each patch replaces in x2.1 (anything else: another build, nothing is patched)
-const Site kSites[] = {
-    {0x0017A400, {0x8B, 0x54, 0x24, 0x08, 0x53, 0x55}, 6},       // FUN_0017A400: mov edx,[esp+8]; push ebx; push ebp
-    {0x0017A4EC, {0xE8, 0xEF, 0xC5, 0x06, 0x00}, 5},             // call FUN_001E6AE0 (a row's text)
-    {0x001E6AE0, {0x53, 0x8A, 0x5C, 0x24, 0x08, 0x57}, 6},       // FUN_001E6AE0: push ebx; mov bl,[esp+8]; push edi
-    {0x0017AB13, {0xE8, 0xA8, 0xFE, 0xFF, 0xFF}, 5},             // call FUN_0017A9C0
-    {0x0017AB39, {0xE8, 0x82, 0xFE, 0xFF, 0xFF}, 5},             // call FUN_0017A9C0
-    {0x0017AF71, {0xE8, 0xFA, 0x05, 0x00, 0x00}, 5},             // call FUN_0017B570
-    {0x0017B554, {0xE8, 0xB7, 0xFA, 0xFF, 0xFF}, 5},             // call FUN_0017B010
-    {0x0017B3E0, {0x83, 0xBB, 0xB4, 0x00, 0x00, 0x00, 0x02}, 7}, // FUN_0017B3E0: cmp dword ptr [ebx+0xB4],2
-    {0x0017A44C, {0x66, 0x8B, 0x3C, 0x75, 0xBA, 0xA9, 0x45, 0x00}, 8}, // mov di,[esi*2+0x45A9BA] (row spacing)
-    {0x0017B67D, {0xE8, 0xFE, 0xF7, 0xFF, 0xFF}, 5},             // call FUN_0017AE80 (the menu's drawing)
-};
-
-void put_branch(uint32_t at, uint8_t op, const void *to, uint32_t len)
+// The code each patch replaces, as the build's addresses say it must be (anything else: nothing is patched)
+const char *mismatch(const NgbExitMenuSites &s)
 {
-    auto *p = (uint8_t *)(uintptr_t)at;
-    DWORD old;
-    VirtualProtect(p, len, PAGE_EXECUTE_READWRITE, &old);
-    p[0] = op; // E8 call / E9 jmp
-    int32_t rel = (int32_t)((uintptr_t)to - (at + 5));
-    memcpy(p + 1, &rel, 4);
-    for (uint32_t i = 5; i < len; i++) p[i] = 0x90;
-    VirtualProtect(p, len, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), p, len);
+    uint8_t spacing_load[8] = {0x66, 0x8B, 0x3C, 0x75};
+    memcpy(spacing_load + 4, &s.spacing, 4);
+    if (!codepatch::is(s.layout_row, kLayoutEntry, sizeof kLayoutEntry)) return "the row layout's entry";
+    if (!codepatch::is(s.text, kTextEntry, sizeof kTextEntry)) return "the text lookup's entry";
+    if (!codepatch::is(s.input, s.input_entry, s.input_entry_len) || s.input_entry_len < 5) return "the input's entry";
+    if (!codepatch::is(s.spacing_load, spacing_load, 8)) return "the row spacing's load";
+    if (!codepatch::is_call(s.row_text_call, s.text)) return "the row text's call";
+    for (uint32_t c : s.enter_calls)
+        if (!codepatch::is_call(c, s.enter)) return "a call of the rows' writer";
+    if (!codepatch::is_call(s.leave_call, s.leave)) return "the other call of the rows' writer";
+    if (!codepatch::is_call(s.select_call, s.select)) return "the select's call";
+    if (!codepatch::is_call(s.draw_call, s.draw)) return "the menu frame's call";
+    return nullptr;
 }
 
 } // namespace
 
-void install_ngb_exitmenu()
+void install_ngb_exitmenu(const NgbExitMenuSites &s)
 {
-    for (const Site &s : kSites)
-        if (memcmp((const void *)(uintptr_t)s.addr, s.expect, s.len) != 0) {
-            logf("exit menu: code at 0x%08x does not match x2.1; no EXIT GAME row", s.addr);
-            return;
-        }
+    if (const char *what = mismatch(s)) {
+        logf("exit menu: %s is not as expected in this build; no EXIT GAME row", what);
+        return;
+    }
+    g_s = &s;
     g_exitmenu_english = !(g_cfg.profile && g_cfg.profile->chinese);
-    memcpy(g_spacing, (const void *)(uintptr_t)0x0045A9BA, 9 * sizeof(uint16_t)); // 0 rows .. 8 rows
-    g_spacing[9] = 32;                                                             // nine rows (36 for eight, -4 a row)
-    put_branch(0x0017A400, 0xE9, list_thunk, 6);
-    put_branch(0x0017A4EC, 0xE8, row_text_thunk, 5);
-    put_branch(0x001E6AE0, 0xE9, message_thunk, 6);
-    put_branch(0x0017AB13, 0xE8, a9c0_thunk, 5);
-    put_branch(0x0017AB39, 0xE8, a9c0_thunk, 5);
-    put_branch(0x0017AF71, 0xE8, b570_thunk, 5);
-    put_branch(0x0017B554, 0xE8, select_thunk, 5);
-    put_branch(0x0017B3E0, 0xE9, input_thunk, 7);
-    put_branch(0x0017B67D, 0xE8, draw_thunk, 5);
-    DWORD old;
-    auto *disp = (uint32_t *)(uintptr_t)0x0017A450;
-    VirtualProtect(disp, 4, PAGE_EXECUTE_READWRITE, &old);
-    *disp = (uint32_t)(uintptr_t)g_spacing;
-    VirtualProtect(disp, 4, old, &old);
+    g_exitmenu_desc = s.menu + 0x40;
+    g_exitmenu_text = s.text, g_exitmenu_enter = s.enter, g_exitmenu_leave = s.leave;
+    g_exitmenu_select = s.select, g_exitmenu_draw = s.draw;
+    g_exitmenu_layout_go = codepatch::moved_entry(s.layout_row, sizeof kLayoutEntry);
+    g_exitmenu_text_go = codepatch::moved_entry(s.text, sizeof kTextEntry);
+    g_exitmenu_input_go = codepatch::moved_entry(s.input, s.input_entry_len);
+    if (!g_exitmenu_layout_go || !g_exitmenu_text_go || !g_exitmenu_input_go) {
+        logf("exit menu: no memory for the moved entries; no EXIT GAME row");
+        return;
+    }
+    memcpy(g_spacing, (const void *)(uintptr_t)s.spacing, 9 * sizeof(uint16_t)); // 0 rows .. 8 rows
+    g_spacing[9] = 32;                                                           // nine rows (36 for eight, -4 a row)
+    codepatch::branch(s.layout_row, 0xE9, list_thunk, sizeof kLayoutEntry);
+    codepatch::branch(s.row_text_call, 0xE8, row_text_thunk);
+    codepatch::branch(s.text, 0xE9, message_thunk, sizeof kTextEntry);
+    for (uint32_t c : s.enter_calls) codepatch::branch(c, 0xE8, enter_thunk);
+    codepatch::branch(s.leave_call, 0xE8, leave_thunk);
+    codepatch::branch(s.select_call, 0xE8, select_thunk);
+    codepatch::branch(s.input, 0xE9, input_thunk, s.input_entry_len);
+    codepatch::branch(s.draw_call, 0xE8, draw_thunk);
+    codepatch::put_u32(s.spacing_load + 4, (uint32_t)(uintptr_t)g_spacing);
     logf("exit menu: EXIT GAME row installed (nine main-menu rows, the box from Ranking)");
 }

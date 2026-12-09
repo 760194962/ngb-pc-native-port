@@ -21,7 +21,7 @@ bool running_unknown() { return !g_cfg.profile; }
 //
 // (1) where the build's address of it is known (BuildProfile::aspect_const, ::wide2d)
 // (2) only when the port's own Xbox Live dashboard cannot run (main.cpp)
-// (3) the builds these patches were written for (BuildProfile::fixed_patches): not the European releases yet
+// (3) where the build has their addresses (BuildProfile::patch_sites, games/patch_sites.h)
 Patches patches_for(const BuildProfile *p)
 {
     Patches r;
@@ -31,15 +31,18 @@ Patches patches_for(const BuildProfile *p)
     r.hud_probe = p->wide2d != nullptr;
     r.cpu_textures = p->game != Game::Black;
     const bool main = p->program == Program::Main;
+    // at the build's addresses (games/patch_sites.h): only the builds that have them
+    if (const PatchSites *s = p->patch_sites) {
+        r.ngb_exit_menu = s->ngb_exit_menu;
+        r.ng04_exit_menu = s->ng04_exit_menu;
+        if (s->live_boxes || s->downloader) r.live_boxes = s;
+    }
     switch (p->game) {
     case Game::NinjaGaidenBlack:
         if (main) r.music51 = true, r.saved_volumes = true; // found by their bytes in any build
-        if (main && p->fixed_patches) r.exit_menu = ExitMenu::Ngb, r.live_boxes = LiveBoxes::Ngb; // written for its addresses
         break;
     case Game::NinjaGaiden2004:
         if (main) r.saved_volumes = true; // found by its bytes in any build
-        if (main && p->fixed_patches) r.exit_menu = ExitMenu::Ng04; // written for its addresses
-        if ((main || p->program == Program::Downloader) && p->fixed_patches) r.live_boxes = LiveBoxes::Ng04;
         break;
     case Game::Black:
     case Game::XboxDashboard:

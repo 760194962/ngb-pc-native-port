@@ -863,8 +863,8 @@ int run(void *reserve, unsigned reserve_size)
     // A widescreen shape other than 16:9 where the build's 16/9 constant is known; the others keep 16:9
     if (pt.aspect) install_ngb_aspect();
     else g_cfg.aspect_w = 16, g_cfg.aspect_h = 9;
-    if (pt.exit_menu == ExitMenu::Ngb) install_ngb_exitmenu(); // the main menu's EXIT GAME row
-    if (pt.exit_menu == ExitMenu::Ng04) install_ng04_exitmenu(); // Ninja Gaiden (2004)'s title menu: the same, its own way
+    if (pt.ngb_exit_menu) install_ngb_exitmenu(*pt.ngb_exit_menu); // the main menu's EXIT GAME row
+    if (pt.ng04_exit_menu) install_ng04_exitmenu(*pt.ng04_exit_menu); // Ninja Gaiden (2004)'s title menu: the same, its own way
     const XbeSection *text = g_xbe.section_named(".text");
     if (pt.music51 && text) install_music51_fix(text->vaddr, text->vsize); // the music player's six channels at -96 dB
     if (pt.cpu_textures && text) install_cpu_textures(text->vaddr, text->vsize); // (ngb_cpu_textures.cpp)
@@ -873,8 +873,7 @@ int run(void *reserve, unsigned reserve_size)
     // Ⓐ in Ranking's Live boxes (and Ninja Gaiden (2004)'s Master Ninja Tournament): the port's Xbox Live dashboard when it
     // can run (dashboard.cpp), else cancel as Ⓑ
     const bool live_dash = !running_unknown() && !running_program(Program::Dashboard) && dashboard_available();
-    if (!live_dash && pt.live_boxes == LiveBoxes::Ngb) install_ngb_livedash();
-    if (!live_dash && pt.live_boxes == LiveBoxes::Ng04) install_ng04_livedash();
+    if (!live_dash && pt.live_boxes) install_live_boxes(*pt.live_boxes);
     if (live_dash) logf("live boxes: Ⓐ on their dashboard choices opens the port's Xbox Live dashboard (dashboard.cpp)");
     // A program the port does not know drives the hardware itself: the NIC with its cable out, the display, USB
     if (running_unknown() && !online_enabled()) nvnet_install_unplugged();

@@ -18,6 +18,7 @@
 // - The box: FUN_0021C020 (cdecl, a struct whose first u16 is a message number; it adds 0x40000) drawn every frame; the
 //   text comes from FUN_001D5AC0 (eax = message id), answered here for our message. Sounds: FUN_001D31F0(id, 0x40).
 #include "build_profile.h"
+#include "code_patch.h"
 #include "games/games.h"
 
 #include "common.h"
@@ -33,38 +34,7 @@ namespace xd3d { void texture_note_write(const void *p, uint32_t len); } // d3d/
 
 namespace {
 
-// One build's addresses (the title update and disc 1.02 differ only in where things are)
-struct Addrs {
-    uint32_t append;         // mov [count], cl after the build loop (6 bytes)
-    uint32_t ids_write;      // mov [ecx+ids], al (disp at +2)
-    uint32_t select;         // movzx edx, byte ptr [ecx+ids] (7 bytes); +7 the next instruction
-    uint32_t ids_read2;      // movzx ecx, byte ptr [eax+ids] (disp at +3)
-    uint32_t select_skip;    // call FUN_00171E00 (the rows' drawing), where a select ends
-    uint32_t menu_draw;      // FUN_00171E00
-    uint32_t pad_test;       // FUN_00170F80 (8 bytes: xor eax,eax; cmp ecx,0x2000)
-    uint32_t text;           // FUN_001D5AC0 (6 bytes: push ebx; mov bl,[esp+8]; push edi)
-    uint32_t box;            // FUN_0021C020
-    uint32_t sound;          // FUN_001D31F0
-    uint32_t sprite;         // FUN_0020A8C0 (eax = sprite id -> its record)
-    uint32_t tex_table;      // 0x988458: {texture, palette} per texture number
-    uint32_t ids;            // 0xE7AC88
-    uint32_t p2;             // 0xE7C5C0
-    uint32_t count;          // 0xE7C221
-    uint32_t pad;            // 0xDFB5C0
-    uint32_t port;           // 0xE8ECAC
-    uint32_t text_on;        // 0x9A4B1C: the box writes its text
-    uint32_t tex_count;      // the texture table's size
-};
-
-const Addrs kTu = {0x0016FF80, 0x0016FF5C, 0x00171C44, 0x00171D0F, 0x00171D9C, 0x00171E00, 0x00170F80, 0x001D5AC0,
-                   0x0021C020, 0x001D31F0, 0x0020A8C0, 0x00988458, 0x00E7AC88, 0x00E7C5C0, 0x00E7C221, 0x00DFB5C0,
-                   0x00E8ECAC, 0x009A4B1C, 0x4C5};
-// Disc 1.02 (without the title update): the same code, found by its instruction shapes (2026-10-31)
-const Addrs kDisc = {0x00161240, 0x0016121C, 0x00162F01, 0x00162FCC, 0x00163059, 0x001630C0, 0x00162240, 0x001C4850,
-                     0x0020A380, 0x001C1F60, 0x001F8740, 0x0096B668, 0x00E5CB88, 0x00E5E4C0, 0x00E5E121, 0x00DDD4C0,
-                     0x00E70BA6, 0x009875DC, 0x3DB};
-
-const Addrs *g_a;
+const Ng04ExitMenuSites *g_a; // the build's addresses (games/patch_sites.h)
 
 constexpr uint8_t kExitId = 9;        // the row's id (the game's own ids are 2-8)
 constexpr uint8_t kExitSprite = 6;    // p2: sprites 0xCA (text) / 0xD4 (glow)
@@ -473,49 +443,19 @@ __declspec(naked) void text_thunk()
     }
 }
 
-void put_branch(uint32_t at, uint8_t op, const void *to, uint32_t len)
-{
-    auto *p = (uint8_t *)(uintptr_t)at;
-    DWORD old;
-    VirtualProtect(p, len, PAGE_EXECUTE_READWRITE, &old);
-    p[0] = op; // E8 call / E9 jmp
-    int32_t rel = (int32_t)((uintptr_t)to - (at + 5));
-    memcpy(p + 1, &rel, 4);
-    for (uint32_t i = 5; i < len; i++) p[i] = 0x90;
-    VirtualProtect(p, len, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), p, len);
-}
-
-void put_u32(uint32_t at, uint32_t v)
-{
-    DWORD old;
-    VirtualProtect((void *)(uintptr_t)at, 4, PAGE_EXECUTE_READWRITE, &old);
-    memcpy((void *)(uintptr_t)at, &v, 4);
-    VirtualProtect((void *)(uintptr_t)at, 4, old, &old);
-}
-
 bool expect(uint32_t at, std::initializer_list<uint8_t> bytes)
 {
-    const uint8_t *p = (const uint8_t *)(uintptr_t)at;
-    for (uint8_t b : bytes)
-        if (*p++ != b) {
-            logf("ng04 exit menu: code at 0x%08x is not as expected; no EXIT GAME row", at);
-            return false;
-        }
-    return true;
+    if (codepatch::is(at, bytes)) return true;
+    logf("ng04 exit menu: code at 0x%08x is not as expected; no EXIT GAME row", at);
+    return false;
 }
 
 uint8_t b(uint32_t v, int i) { return (uint8_t)(v >> (i * 8)); }
 
 } // namespace
 
-void install_ng04_exitmenu()
+void install_ng04_exitmenu(const Ng04ExitMenuSites &a)
 {
-    const BuildProfile *pr = g_cfg.profile;
-    if (pr == &kProfileNg04Tu) g_a = &kTu;
-    if (pr == &kProfileNg04Disc) g_a = &kDisc;
-    if (!g_a) return;
-    const Addrs &a = *g_a;
     int32_t rel = (int32_t)(a.menu_draw - (a.select_skip + 5));
     uint32_t ids = a.ids, cnt = a.count;
     if (!expect(a.append, {0x88, 0x0D, b(cnt, 0), b(cnt, 1), b(cnt, 2), b(cnt, 3)}) ||
@@ -526,6 +466,7 @@ void install_ng04_exitmenu()
         !expect(a.pad_test, {0x33, 0xC0, 0x81, 0xF9, 0x00, 0x20, 0x00, 0x00}) ||
         !expect(a.text, {0x53, 0x8A, 0x5C, 0x24, 0x08, 0x57}))
         return;
+    g_a = &a;
     g_ng04x_p2 = a.p2;
     g_ng04x_count = a.count;
     g_ng04x_append_resume = a.append + 6;
@@ -535,12 +476,12 @@ void install_ng04_exitmenu()
     g_ng04x_pad_resume = a.pad_test + 8;
     g_ng04x_text_resume = a.text + 6;
     g_ng04x_sprite = a.sprite;
-    put_u32(a.ids_write + 2, (uint32_t)(uintptr_t)g_ng04x_ids);
-    put_u32(a.ids_read2 + 3, (uint32_t)(uintptr_t)g_ng04x_ids);
-    put_branch(a.append, 0xE9, append_thunk, 6);
-    put_branch(a.select, 0xE9, select_thunk, 7);
-    put_branch(a.select_skip, 0xE8, draw_thunk, 5);
-    put_branch(a.pad_test, 0xE9, pad_thunk, 8);
-    put_branch(a.text, 0xE9, text_thunk, 6);
+    codepatch::put_u32(a.ids_write + 2, (uint32_t)(uintptr_t)g_ng04x_ids);
+    codepatch::put_u32(a.ids_read2 + 3, (uint32_t)(uintptr_t)g_ng04x_ids);
+    codepatch::branch(a.append, 0xE9, append_thunk, 6);
+    codepatch::branch(a.select, 0xE9, select_thunk, 7);
+    codepatch::branch(a.select_skip, 0xE8, draw_thunk, 5);
+    codepatch::branch(a.pad_test, 0xE9, pad_thunk, 8);
+    codepatch::branch(a.text, 0xE9, text_thunk, 6);
     logf("ng04 exit menu: EXIT GAME row installed (seven title rows, the green box)");
 }

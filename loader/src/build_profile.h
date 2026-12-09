@@ -9,6 +9,8 @@
 #include <cstdint>
 #include <cstddef>
 
+#include "games/patch_sites.h"
+
 struct InitTableRange {
     uint32_t begin, end; // [begin, end) of function pointers in .data; 0 / -1 entries are skipped by the CRT
 };
@@ -74,10 +76,9 @@ struct BuildProfile {
     const LoadMeter *load_meter = nullptr; // the engine's load meter (game_load.cpp); nullptr: none
     uint32_t aspect_const = 0;             // the game's 16/9 float (ngb_aspect.cpp: other widescreen shapes); 0: 16:9 only
     const Wide2D *wide2d = nullptr;        // its 2D that keeps the 16:9 shape when wider (draw.cpp); nullptr: none known
-    // The patches written with this build's addresses in them apply (game_features.cpp: the EXIT GAME row and the Live boxes
-    // of Ninja Gaiden Black's US code and of 2004's US disc, update and downloader). The European releases are compiled
-    // anew, every address moved: false until those patches have their addresses too.
-    bool fixed_patches = false;
+    // The addresses of the game patches that work at addresses (games/patch_sites.h: the EXIT GAME row, the Live boxes),
+    // one set per build of the code; nullptr: none of them (game_features.cpp)
+    const PatchSites *patch_sites = nullptr;
 };
 
 // BLACK (Criterion, NTSC-U): numbers from black-pc NOTES.md.
@@ -117,7 +118,7 @@ constexpr BuildProfile ngb_family(const char *name, int fs_patch_count, const wc
             {{0x4162C0, 0x4162CC}, {0x4162D0, 0x41634C}, {0x416350, 0x416368}},
             {"D3D", "DSOUND", "XPP", nullptr},
             0x003D9694, 0x0032A293, 0x0045E84C, kNgbRdtscSites, 6, 0x00376E44, nullptr, title, chinese, &kLoadMeterNgb,
-            0x00414AF8, &kWide2DNgb, true};
+            0x00414AF8, &kWide2DNgb, &kPatchSitesNgbUs};
 }
 
 // The user's Hurricane edition, Chinese / English: the port's own target. "Ninja Gaiden Black·Hurricane[中英文版]" (the
@@ -153,7 +154,7 @@ inline const BuildProfile kProfileNgbJapanKorea = ngb_family("NINJA GAIDEN BLACK
 // carried over by matching code (tools/gen_aux_tables.py "EU": all 145 entries); the addresses below likewise
 // (tools/map_profile.py: each paired with x2.1's and checked against the bytes: the rdtsc sites are 0F 31, the init
 // tables hold the paired functions, the 16/9 float and the gamepad descriptor the same bytes; the menu routine's end is
-// its start + 0xEA, the same 234 bytes in both). fixed_patches false: the EXIT GAME row and the Live boxes are not installed.
+// its start + 0xEA, the same 234 bytes in both). The EXIT GAME row and the Live boxes: kPatchSitesNgbEu (games/patch_sites.h).
 inline const uint32_t kNgbEuRdtscSites[] = {0x0030F08F, 0x0030F0F1, 0x003106B0, 0x003108D4, 0x00310BDE, 0x00379504};
 inline constexpr LoadMeter kLoadMeterNgbEu = {0x00D4CC80, 0x00D4CC90, 0x00D4CC98, 0x003106B0};
 inline constexpr Wide2D kWide2DNgbEu = {0x003201FC, 0x0013A846, 0x002242A0, 0x0022438A};
@@ -162,7 +163,7 @@ inline const BuildProfile kProfileNgbEurope = {
     {{0x4319E0, 0x4319EC}, {0x4319F0, 0x431A6C}, {0x431A70, 0x431A88}},
     {"D3D", "DSOUND", "XPP", nullptr},
     0x003DBD54, 0x0032C963, 0x00489A6C, kNgbEuRdtscSites, 6, 0x00379504, "EU", L"Ninja Gaiden Black", false, &kLoadMeterNgbEu,
-    0x004301C8, &kWide2DNgbEu, false,
+    0x004301C8, &kWide2DNgbEu, &kPatchSitesNgbEu,
 };
 
 // The user's Hurricane edition, Japanese / English (vb-jp-x2.1): x2.1's gameplay changes without the translation.
@@ -243,7 +244,7 @@ inline const BuildProfile kProfileNg04Tu = {
     {"D3D", "DSOUND", "XPP", nullptr},
     0x003C0234, 0x0031AF77, 0x0043EF3C, kNg04TuRdtscSites, 6, 0x00361474, "NG04TU", L"Ninja Gaiden", false, &kLoadMeterNg04Tu,
     0x003F5284, // 16/9, 4/3 at 0x3F5280 (paired with x2.1's 0x414AF8 / 0x414AF4, 3/3 votes each; values checked)
-    &kWide2DNg04Tu, true,
+    &kWide2DNg04Tu, &kPatchSitesNg04Tu,
 };
 
 // Ninja Gaiden 2004's disc program 1.02.04 (2004-02-20; XDK 5659): what runs when the title update is not installed
@@ -262,7 +263,7 @@ inline const BuildProfile kProfileNg04Disc = {
     {{0x3E00E0, 0x3E00EC}, {0x3E00F0, 0x3E013C}, {0x3E0140, 0x3E0158}},
     {"D3D", "DSOUND", "XPP", nullptr},
     0x003AC674, 0x0030700B, 0x00422A7C, kNg04DiscRdtscSites, 6, 0x0034D554, "NG04DISC", L"Ninja Gaiden", false,
-    &kLoadMeterNg04Disc, 0x003DE74C, &kWide2DNg04Disc, true,
+    &kLoadMeterNg04Disc, 0x003DE74C, &kWide2DNg04Disc, &kPatchSitesNg04Disc,
 };
 
 // Ninja Gaiden 2004's European disc 1.10.05 (Redump "Ninja Gaiden (Europe, Australia) (En,Ja,Fr,De,Es,It)", the user's,
@@ -271,7 +272,7 @@ inline const BuildProfile kProfileNg04Disc = {
 // work/functions_NG04EU.csv); the addresses below the US disc's carried over by tools/map_profile.py ng04disc and checked
 // (rdtsc sites 0F 31, init tables the paired functions, 16/9 and the gamepad descriptor the same bytes; the menus' 2D
 // routine ends at its start + 0xEA, 234 bytes in both; the ripples' draw returns to 0x129AC6, found by its masked bytes,
-// after a call of DrawVerticesUP 0x39F060). fixed_patches false: no EXIT GAME row, Live boxes as the game has them.
+// after a call of DrawVerticesUP 0x39F060). The EXIT GAME row and the Live boxes: kPatchSitesNg04Eu (games/patch_sites.h).
 // No title update is known for it: the US disc's runs only for the US disc (main.cpp).
 inline const uint32_t kNg04EuRdtscSites[] = {0x002ECC4F, 0x002ECCB1, 0x002EE1D0, 0x002EE3EA, 0x002EE6DE, 0x0034FC34};
 inline constexpr LoadMeter kLoadMeterNg04Eu = {0x00E0AE80, 0x00E0AE90, 0x00E0AE98, 0x002EE1D0};
@@ -282,7 +283,7 @@ inline const BuildProfile kProfileNg04Europe = {
     {{0x3FA360, 0x3FA36C}, {0x3FA370, 0x3FA3BC}, {0x3FA3C0, 0x3FA3D8}},
     {"D3D", "DSOUND", "XPP", nullptr},
     0x003AED54, 0x003096CB, 0x0044FFBC, kNg04EuRdtscSites, 6, 0x0034FC34, "NG04EU", L"Ninja Gaiden", false,
-    &kLoadMeterNg04Eu, 0x003F89B4, &kWide2DNg04Eu, false,
+    &kLoadMeterNg04Eu, 0x003F89B4, &kWide2DNg04Eu, &kPatchSitesNg04Eu,
 };
 
 // Ninja Gaiden 2004's European disc's SNES trilogy programs (Japanese, US): builds of their own (2004-03-09), the two the
@@ -336,7 +337,7 @@ inline const BuildProfile kProfileNg04Downloader = {
     {{0xB6440, 0xB644C}, {0xB6450, 0xB6468}, {0xB646C, 0xB647C}},
     {"D3D", "DSOUND", "XPP", nullptr},
     0x000AEB14, 0, 0, kNg04DlRdtsc, sizeof kNg04DlRdtsc / sizeof kNg04DlRdtsc[0], 0x0003FBF1, "NG04DL", L"Ninja Gaiden",
-    false, nullptr, 0, nullptr, true,
+    false, nullptr, 0, nullptr, &kPatchSitesNg04Downloader,
 };
 // The title update's downloader.xbe (1.06.04, TDATA\54430003\$u): the disc's with one byte of .text changed (0x1D895
 // jmp -> jge) and a new certificate; everything above holds. It is the one that runs once the update is installed.
@@ -346,7 +347,7 @@ inline const BuildProfile kProfileNg04DownloaderTu = {
     {{0xB6440, 0xB644C}, {0xB6450, 0xB6468}, {0xB646C, 0xB647C}},
     {"D3D", "DSOUND", "XPP", nullptr},
     0x000AEB14, 0, 0, kNg04DlRdtsc, sizeof kNg04DlRdtsc / sizeof kNg04DlRdtsc[0], 0x0003FBF1, "NG04DL", L"Ninja Gaiden",
-    false, nullptr, 0, nullptr, true,
+    false, nullptr, 0, nullptr, &kPatchSitesNg04Downloader,
 };
 
 // NINJA GAIDEN (2004)'s update.xbe (disc 1.02.04): the XDK's online updater ("Online Updater Application", library
