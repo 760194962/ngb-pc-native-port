@@ -32,7 +32,16 @@ struct NgbExitMenuSites {
     uint32_t text_on;        // the box writes its text (u32)
     uint32_t column;         // the text column (u8)
     uint32_t style1, style2; // the text style (u32 each)
-    uint32_t language;       // x2.1's language switch (u8; 0 = Chinese)
+    uint32_t language;       // x2.1's language switch (u8; 0 = Chinese); the European release's language (0-5)
+    // The rows as pictures of their words: the European release draws row r with sprite row_sprites + language *
+    // sprites_per_language + r (0: the rows are text, as in the US code). The sprites' textures (games/ninja_gaiden/xtex.h):
+    uint32_t row_sprites, sprites_per_language;
+    // ... and the frame's call that draws the selected row's glow, given a width per row for this language (eight: the
+    // ninth row's is read past them; 0: none)
+    uint32_t row_widths_call;
+    uint32_t sprite;         // FUN_0021A960, a sprite's record (eax = its number)
+    uint32_t tex_table;      // {texture, palette} per texture number
+    uint32_t tex_count;      // the texture table's size
 };
 
 // Ninja Gaiden (2004)'s title menu: an EXIT GAME row (games/ng04/ng04_exitmenu.cpp; the title update's names)
@@ -100,6 +109,12 @@ inline const NgbExitMenuSites kNgbExitMenuUs = {
     0x0043B6C0, // style1
     0x0043B4A0, // style2
     0x00DB9890, // language
+    0, // row_sprites
+    0, // sprites_per_language
+    0, // row_widths_call
+    0x0021A960, // sprite
+    0x008DBB28, // tex_table
+    0x00000516, // tex_count
 };
 // FUN_002FFAB0: network settings (reason 6), account recovery (8); FUN_003023B0: new account (7) -> pop esi, its Ⓑ;
 // FUN_00302560 cases 4 / 5, 6: account recovery, case 7: network settings
@@ -110,15 +125,49 @@ inline const LiveBoxJump kLiveBoxesNgbUs[kLiveBoxJumps] = {
 inline const PatchSites kPatchSitesNgbUs = {&kNgbExitMenuUs, nullptr, kLiveBoxesNgbUs};
 
 // ---- Ninja Gaiden Black's European release (compiled anew, every address moved) ----------------------------------
-// The Live boxes: tools/map_patches.py x21 (2026-12-09), carried over from the US set by matched code and checked (each
-// from is push 0x40 / push 5 / call). No EXIT GAME row yet: its addresses carry over and check (the same tool), and the
-// box and the exit work, but the menu's frame was rewritten for the five languages and draws the ninth row with another
-// text (NINJA DOG) and only once the cursor is on it (project/docs/13 section 6).
+// tools/map_patches.py x21 (2026-12-10): carried over from the US sets by matched code and checked as the patches check
+// them. The text lookup and the menu's frame were changed for the five languages: found as what the paired calls call;
+// the menu's input as the function holding its select call, its entry the build's own (mov eax,[ebx+0xB4]). Its rows
+// are sprites (0x6F1 + language * 13 + row, pushed for the list's draw), the ninth one's being the first difficulty's
+// word: ngb_exitmenu.cpp writes EXIT GAME into it while the main menu is up.
+inline const NgbExitMenuSites kNgbExitMenuEu = {
+    0x0017AD20, // layout_row
+    0x0017AE0C, // row_text_call
+    0x001E76D0, // text
+    {0x0017B46B, 0x0017B491}, // enter_calls
+    0x0017B300, // enter
+    0x0017BAB1, // leave_call
+    0x0017C100, // leave
+    0x0017C0D4, // select_call
+    0x0017BB50, // select
+    0x0017BF20, // input
+    {0x8B, 0x83, 0xB4, 0x00, 0x00, 0x00}, // input_entry: mov eax, dword ptr [ebx + 0xb4]
+    6, // input_entry_len
+    0x0017AD6C, // spacing_load
+    0x00485BAE, // spacing
+    0x0017C20D, // draw_call
+    0x0017B7A0, // draw
+    0x00C32BD0, // menu
+    0x00D4CFA0, // pads
+    0x001E3FA0, // sound
+    0x0022F940, // box
+    0x00924A70, // text_on
+    0x00924AB6, // column
+    0x0045D850, // style1
+    0x0045D630, // style2
+    0x00E12E90, // language
+    0x000006F1, // row_sprites
+    0x0000000D, // sprites_per_language
+    0x0017BA4B, // row_widths_call
+    0x0021C280, // sprite
+    0x00906D40, // tex_table
+    0x00000590, // tex_count
+};
 inline const LiveBoxJump kLiveBoxesNgbEu[kLiveBoxJumps] = {
     {0x00301ED5, 0x00301FF4}, {0x00301F29, 0x00301F5B}, {0x003047BC, 0x003047F9},
     {0x00304A58, 0x00304B72}, {0x00304A88, 0x00304AD4}, {0x00304B41, 0x00304B72},
 };
-inline const PatchSites kPatchSitesNgbEu = {nullptr, nullptr, kLiveBoxesNgbEu};
+inline const PatchSites kPatchSitesNgbEu = {&kNgbExitMenuEu, nullptr, kLiveBoxesNgbEu};
 
 // ---- Ninja Gaiden (2004) -------------------------------------------------------------------------------------------
 // the title update 1.06.04

@@ -1,6 +1,7 @@
 // HLE replacements for the Xbox D3D8 device API the game calls. Each function keeps the Xbox-side data
 // the game reads directly (device object fields, render/texture state arrays) up to date and drives the
 // host Direct3D 9 device.
+#include "frame_end.h"
 #include "d3d/apicount.h"
 #include "game_features.h"
 #include "d3d/device.h"
@@ -2563,6 +2564,7 @@ uint32_t __stdcall D3DDevice_Swap(uint32_t Flags)
     game_load::on_swap(); // the engine's load figure for the frame it hands over (game_load.cpp)
     if (g_cfg.widescreen && g_cfg.aspect_w * 9 != g_cfg.aspect_h * 16) xd3d::wide_hud_frame_end();
     if (!g_cfg.move_flash) xd3d::flash_frame_end();
+    run_frame_end(); // the game patches' work at the frame's end (frame_end.h)
     drawwarm_frame();
     compile_later_report(); // the shaders compiled on the thread and the draws left out meanwhile (shader_cache.cpp)
     pb_flush();

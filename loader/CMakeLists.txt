@@ -2,13 +2,13 @@ cmake_minimum_required(VERSION 3.24)
 if(POLICY CMP0184)
   cmake_policy(SET CMP0184 NEW) # MSVC_RUNTIME_CHECKS property
 endif()
-project(black_loader VERSION 2.3.1.2 LANGUAGES C CXX) # the release number (About box, first log line); a 4th part for a fix release
+project(black_loader VERSION 3.0.0 LANGUAGES C CXX) # the release number (About box, first log line); a 4th part for a fix release
 if(PROJECT_VERSION_TWEAK STREQUAL "")
   set(NGB_VERSION_TWEAK 0)
 else()
   set(NGB_VERSION_TWEAK ${PROJECT_VERSION_TWEAK})
 endif()
-set(NGB_VERSION_STRING "${PROJECT_VERSION}") # test packages carry -tN (1.1.5-t..1.1.8-t, 2.2.0-t1, -t2); releases none
+set(NGB_VERSION_STRING "3.0.0t") # test packages carry -tN (1.1.5-t..1.1.8-t, 2.2.0-t1, -t2); releases none
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
   message(FATAL_ERROR "The loader must be 32-bit: configure with -A Win32 (or use the 'win32' preset).")
@@ -70,6 +70,8 @@ add_library(blackrt SHARED
   src/settings.cpp
   src/game_features.cpp
   src/code_patch.cpp
+  src/frame_end.cpp
+  src/games/ninja_gaiden/xtex.cpp
   src/perf.cpp
   src/sha1.cpp
   src/kernel/ktable.cpp

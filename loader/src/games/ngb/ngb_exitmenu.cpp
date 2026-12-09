@@ -23,15 +23,20 @@
 // message 0x9000E answered as EXIT GAME at FUN_0017A400's own call (0x9000E is Mission mode's name elsewhere); the
 // spacing table gets 32 for nine rows; selecting row 8 opens the box instead of FUN_0017B010, and while it is up
 // FUN_0017B3E0 draws it and waits for Ⓐ (exit) or Ⓑ (close) instead of moving the menu. Builds without Chinese
-// (the US release, the Japanese x2.1) show the English words.
+// (the US release, the Japanese x2.1, the European release in each of its languages) show the English words.
+// The European release draws the rows as pictures of their words (sprites, NgbExitMenuSites::row_sprites): there the
+// ninth row's picture is made from the menu's own letters (below).
 #include "build_profile.h"
 #include "code_patch.h"
+#include "frame_end.h"
 #include "games/games.h"
+#include "games/ninja_gaiden/xtex.h"
 
 #include "common.h"
 
 #include <cstdint>
 #include <cstring>
+#include <unordered_map>
 
 extern "C" {
 // Read by the thunks
@@ -42,6 +47,7 @@ uint32_t g_exitmenu_desc;            // the main menu's list descriptor (the obj
 // where the thunks go on: the moved entries of the three hooked functions, the functions of the replaced calls
 uint32_t g_exitmenu_layout_go, g_exitmenu_text_go, g_exitmenu_input_go;
 uint32_t g_exitmenu_text, g_exitmenu_enter, g_exitmenu_leave, g_exitmenu_select, g_exitmenu_draw;
+uint32_t g_exitmenu_widths; // the selected row's glow (the European release), called with the row widths
 }
 
 namespace {
@@ -75,7 +81,133 @@ using SoundFn = void(__cdecl *)(int, int);
 using BoxFn = void(__cdecl *)(void *);
 void sound(int id) { ((SoundFn)(uintptr_t)g_s->sound)(id, 0x40); }
 
-// The nine rows from the object's eight (after the game wrote them), and the descriptor pointed at them
+// ---- the rows as pictures (the European release) ----------------------------------------------------------------
+// Row r is sprite row_sprites + language * sprites_per_language + r; the ninth's (r = 8) is the first difficulty's
+// word (NINJA DOG in English; the difficulty selection shows it once that difficulty is open). From the main menu's
+// frame to the frame's end (Swap: its sprites are drawn at the end of the frame), that sprite's texture holds EXIT
+// GAME, put together from the
+// menu's own letters: a monospaced font, 20 pixels a letter, each word centred in its 256 x 32 texture (P8, a palette
+// of its own): E, G, A, M, E of NEW GAME, I of MISSIONS, T of OPTIONS, X of the Spanish PROXIMAMENTE; its own picture
+// is back at every frame's end, so no other screen ever sees EXIT GAME there. The source pictures are checked by hash (the European release's, 2026-12-10):
+// anything else and there is no ninth row.
+struct Letter {
+    int group, index, chars, cell; // its sprite (language group, row), the letters of that word, which one; group -1: a space
+};
+const Letter kExitGame[] = {{0, 0, 8, 1}, {5, 6, 12, 3}, {0, 2, 8, 1}, {0, 7, 7, 2}, {-1, 0, 0, 0},
+                            {0, 0, 8, 4}, {0, 0, 8, 5}, {0, 0, 8, 6}, {0, 0, 8, 7}};
+struct Source {
+    int group, index;
+    uint32_t pixels, palette; // fnv of the 256 x 32 swizzled pixels and of the palette
+};
+const Source kSources[] = {{0, 0, 0x300F6E67, 0x336E160E}, {0, 2, 0x7ABD256A, 0x8EE32976},
+                           {0, 7, 0x5F4F8471, 0x24791D83}, {5, 6, 0xD4306FEC, 0x5176ECDE}};
+constexpr uint32_t kCell = 20, kNinthRow = 8;
+
+uint8_t g_word[512 * 32], g_kept[512 * 32]; // EXIT GAME for that texture, and its own picture while ours is in
+const xtex::XTex *g_word_for;               // the texture g_word was made for (its width and palette)
+uint8_t *g_word_in;                         // the pixels holding EXIT GAME during the frame (nullptr: none)
+uint32_t g_word_len;
+bool g_words_logged;
+
+xtex::Sprite row_sprite(uint32_t group, uint32_t index)
+{
+    return xtex::sprite(g_s->sprite, g_s->tex_table, g_s->tex_count,
+                        g_s->row_sprites + group * g_s->sprites_per_language + index);
+}
+
+bool word_picture(const xtex::Sprite &s, uint32_t max_width)
+{
+    return s.tex && s.pal && s.tex->colour() == 0x0B && s.tex->height() == 32 && s.tex->width() <= max_width;
+}
+
+// 1 the letters' pictures are the expected ones, 0 not loaded, -1 something else
+int letters_state()
+{
+    for (const Source &c : kSources) {
+        xtex::Sprite s = row_sprite(c.group, c.index);
+        if (!s.tex) return 0;
+        if (!word_picture(s, 256) || s.tex->width() != 256 || xtex::fnv(s.pixels(), 256 * 32) != c.pixels ||
+            xtex::fnv(s.pal, 1024) != c.palette)
+            return -1;
+    }
+    return 1;
+}
+
+// EXIT GAME into g_word for a texture of that width and palette
+void compose(uint32_t width, const uint32_t *pal)
+{
+    static uint32_t argb[32][512];
+    memset(argb, 0, sizeof argb);
+    const uint32_t n = sizeof kExitGame / sizeof kExitGame[0], start = (width - kCell * n) / 2;
+    xtex::Swz src(256, 32), dst(width, 32);
+    for (uint32_t k = 0; k < n; k++) {
+        const Letter &l = kExitGame[k];
+        if (l.group < 0) continue;
+        xtex::Sprite s = row_sprite(l.group, l.index);
+        const uint8_t *px = s.pixels();
+        uint32_t x0 = (256 - kCell * l.chars) / 2 + kCell * l.cell;
+        for (uint32_t y = 0; y < 32; y++)
+            for (uint32_t dx = 0; dx <= kCell && x0 + dx < 256; dx++) { // and the column of shadow after the cell
+                uint32_t c = s.pal[px[src.at(x0 + dx, y)]], &d = argb[y][start + kCell * k + dx];
+                if ((c >> 24) > (d >> 24)) d = c;
+            }
+    }
+    std::unordered_map<uint32_t, uint8_t> to_index;
+    for (uint32_t y = 0; y < 32; y++)
+        for (uint32_t x = 0; x < width; x++) {
+            uint32_t c = argb[y][x];
+            auto it = to_index.find(c);
+            if (it == to_index.end()) it = to_index.emplace(c, xtex::nearest(pal, c)).first;
+            g_word[dst.at(x, y)] = it->second;
+        }
+}
+
+// Before the menu's frame: the ninth row's picture is EXIT GAME (made once for its texture)
+extern "C" void __cdecl exitmenu_words()
+{
+    if (!g_s->row_sprites || g_word_in) return; // (already in for this frame)
+    uint32_t language = *(const uint32_t *)(uintptr_t)g_s->language;
+    xtex::Sprite t = row_sprite(language, kNinthRow);
+    if (!word_picture(t, 512) || t.tex->width() < kCell * 10) return;
+    uint32_t len = t.tex->width() * 32;
+    if (g_word_for != t.tex) {
+        if (letters_state() <= 0) return;
+        compose(t.tex->width(), t.pal);
+        g_word_for = t.tex;
+        if (!g_words_logged) logf("exit menu: EXIT GAME made for sprite 0x%x's texture (language %u)",
+                                  g_s->row_sprites + language * g_s->sprites_per_language + kNinthRow, language);
+        g_words_logged = true;
+    }
+    uint8_t *p = t.pixels();
+    memcpy(g_kept, p, len);
+    memcpy(p, g_word, len);
+    xtex::written(p, len);
+    g_word_in = p, g_word_len = len;
+}
+
+// At the frame's end: the texture's own picture back
+void words_back()
+{
+    if (!g_word_in) return;
+    memcpy(g_word_in, g_kept, g_word_len);
+    xtex::written(g_word_in, g_word_len);
+    g_word_in = nullptr;
+}
+
+// The selected row's glow is as wide as the row's word: the frame gives it this language's eight widths, so for the
+// ninth row it read the next language's first (or past them). Nine here: the ninth that of LOAD GAME in English
+// (nine letters, as EXIT GAME). Returned in place of the frame's.
+extern "C" const float *__cdecl exitmenu_widths(const float *eight)
+{
+    static float nine[9];
+    uint32_t language = *(const uint32_t *)(uintptr_t)g_s->language;
+    memcpy(nine, eight, 8 * sizeof(float));
+    nine[8] = (eight - language * 8)[1];
+    return nine;
+}
+
+// The nine rows from the object's eight (after the game wrote them), and the descriptor pointed at them. Where the rows
+// are pictures and the letters' are not the expected ones, the eight alone.
 extern "C" void __cdecl exitmenu_sync()
 {
     uint32_t *desc = (uint32_t *)(uintptr_t)g_exitmenu_desc;
@@ -83,6 +215,11 @@ extern "C" void __cdecl exitmenu_sync()
     g_rows[8] = {6, {1, 1, 0, 0}}; // unlock id 6 (always), shown, not new
     desc[0] = (uint32_t)(uintptr_t)g_rows;
     desc[1] = 9;
+    if (g_s->row_sprites && letters_state() < 0) {
+        desc[1] = 8;
+        if (!g_words_logged) logf("exit menu: the menu's letters are not the expected pictures; no EXIT GAME row");
+        g_words_logged = true;
+    }
 }
 
 extern "C" void __cdecl exitmenu_open()
@@ -241,6 +378,21 @@ __declspec(naked) void input_thunk()
     }
 }
 
+// The frame's call of the selected row's glow (the European release; ebx, esi, eax hold arguments too): [esp+4] the
+// list, [esp+8] the row widths, replaced by nine
+__declspec(naked) void widths_thunk()
+{
+    __asm {
+        pushad
+        push dword ptr [esp + 0x28] // the widths (above the 8 saved registers and the return address, [esp+8])
+        call exitmenu_widths
+        add esp, 4
+        mov dword ptr [esp + 0x28], eax
+        popad
+        jmp dword ptr [g_exitmenu_widths]
+    }
+}
+
 // The menu's frame (call FUN_0017AE80, edi = the object: the rows and their cursor): with the box up the rows are
 // left out, as Ranking hides its list behind the box (the box is translucent), and the box is drawn instead
 __declspec(naked) void draw_thunk()
@@ -248,6 +400,9 @@ __declspec(naked) void draw_thunk()
     __asm {
         cmp dword ptr [g_exitmenu_dialog], 0
         jne box
+        pushad
+        call exitmenu_words
+        popad
         call dword ptr [g_exitmenu_draw]
     box:
         pushad
@@ -272,6 +427,7 @@ const char *mismatch(const NgbExitMenuSites &s)
     if (!codepatch::is_call(s.leave_call, s.leave)) return "the other call of the rows' writer";
     if (!codepatch::is_call(s.select_call, s.select)) return "the select's call";
     if (!codepatch::is_call(s.draw_call, s.draw)) return "the menu frame's call";
+    if (s.row_widths_call && !codepatch::is(s.row_widths_call, {0xE8})) return "the selected row's glow call";
     return nullptr;
 }
 
@@ -305,6 +461,11 @@ void install_ngb_exitmenu(const NgbExitMenuSites &s)
     codepatch::branch(s.select_call, 0xE8, select_thunk);
     codepatch::branch(s.input, 0xE9, input_thunk, s.input_entry_len);
     codepatch::branch(s.draw_call, 0xE8, draw_thunk);
+    if (s.row_sprites) at_frame_end(words_back);
+    if (s.row_widths_call) {
+        g_exitmenu_widths = s.row_widths_call + 5 + *(const int32_t *)(uintptr_t)(s.row_widths_call + 1);
+        codepatch::branch(s.row_widths_call, 0xE8, widths_thunk);
+    }
     codepatch::put_u32(s.spacing_load + 4, (uint32_t)(uintptr_t)g_spacing);
     logf("exit menu: EXIT GAME row installed (nine main-menu rows, the box from Ranking)");
 }

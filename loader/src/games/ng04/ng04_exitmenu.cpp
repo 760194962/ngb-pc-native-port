@@ -19,6 +19,7 @@
 //   text comes from FUN_001D5AC0 (eax = message id), answered here for our message. Sounds: FUN_001D31F0(id, 0x40).
 #include "build_profile.h"
 #include "code_patch.h"
+#include "games/ninja_gaiden/xtex.h"
 #include "games/games.h"
 
 #include "common.h"
@@ -30,7 +31,6 @@
 #include <cstring>
 #include <unordered_map>
 
-namespace xd3d { void texture_note_write(const void *p, uint32_t len); } // d3d/texture.cpp
 
 namespace {
 
@@ -59,64 +59,11 @@ uint32_t g_box_frames;
 
 // ---- the row's two textures ------------------------------------------------------------------------------------------
 
-struct XTex { // the game's texture (a D3D pixel container)
-    uint32_t common, data, lock, format, size;
-};
+using xtex::fnv;
+using xtex::Swz;
+using xtex::va;
 
-uint8_t *va(uint32_t phys) { return (uint8_t *)(uintptr_t)(phys | 0x80000000u); }
-
-uint32_t fnv(const uint8_t *p, uint32_t n)
-{
-    uint32_t h = 2166136261u;
-    for (uint32_t i = 0; i < n; i++) h = (h ^ p[i]) * 16777619u;
-    return h;
-}
-
-// Morton order of a swizzled texture: x and y bits interleaved from bit 0 while both have bits left
-struct Swz {
-    uint32_t mx = 0, my = 0;
-    Swz(uint32_t w, uint32_t h)
-    {
-        for (uint32_t bit = 1; w > 1 || h > 1;) {
-            if (w > 1) mx |= bit, bit <<= 1, w >>= 1;
-            if (h > 1) my |= bit, bit <<= 1, h >>= 1;
-        }
-    }
-    static uint32_t dep(uint32_t v, uint32_t m)
-    {
-        uint32_t r = 0;
-        for (uint32_t i = 0, bit = 1; m >> i; i++)
-            if ((m >> i) & 1) {
-                if (v & bit) r |= 1u << i;
-                bit <<= 1;
-            }
-        return r;
-    }
-    uint32_t at(uint32_t x, uint32_t y) const { return dep(x, mx) | dep(y, my); }
-};
-
-struct Src { // a texture (and palette) of a sprite
-    XTex *tex = nullptr;
-    const uint32_t *pal = nullptr;
-};
-
-Src sprite_src(uint32_t id)
-{
-    uint32_t rec = 0, fn = g_ng04x_sprite;
-    __asm {
-        mov eax, id
-        call dword ptr [fn]
-        mov rec, eax
-    }
-    Src s;
-    if (!rec) return s;
-    uint32_t n = *(const uint32_t *)(uintptr_t)(rec + 0x10);
-    if (n >= g_a->tex_count) return s;
-    const uint32_t *e = (const uint32_t *)(uintptr_t)(g_a->tex_table + n * 8);
-    s.tex = (XTex *)(uintptr_t)e[0];
-    if (e[1]) s.pal = (const uint32_t *)va(((const XTex *)(uintptr_t)e[1])->data);
-    return s;
-}
+xtex::Sprite sprite_src(uint32_t id) { return xtex::sprite(g_ng04x_sprite, g_a->tex_table, g_a->tex_count, id); }
 
 uint8_t g_text[256 * 32], g_glow[256 * 32]; // what the row's textures hold once made (swizzled)
 bool g_made;
@@ -163,7 +110,7 @@ void blur(const float (*src)[256], float (*dst)[256], float sigma)
 // keeps a halo cut off where its old neighbour was.
 int make_textures()
 {
-    Src t512 = sprite_src(0xC4), tm = sprite_src(0xC6), t6 = sprite_src(0xCA), g6 = sprite_src(0xD4);
+    xtex::Sprite t512 = sprite_src(0xC4), tm = sprite_src(0xC6), t6 = sprite_src(0xCA), g6 = sprite_src(0xD4);
     if (!t512.tex || !tm.tex || !t6.tex || !g6.tex || !t512.pal || !tm.pal || !t6.pal) return 0;
     if (t512.tex->format != 0x05910B2A || tm.tex->format != 0x05910B2A || t6.tex->format != 0x05810B2A ||
         g6.tex->format != 0x0581192A)
@@ -263,27 +210,15 @@ int make_textures()
                 c = ca << 24 | (cr > 255 ? 255 : cr) << 16 | (cg > 255 ? 255 : cg) * 0x101u;
             }
             auto it = nearest.find(c);
-            if (it == nearest.end()) {
-                uint32_t best = ~0u;
-                uint8_t bi = 0;
-                for (int i = 0; i < 256; i++) {
-                    uint32_t q = t6.pal[i], e2 = 0;
-                    for (int s = 0; s < 32; s += 8) {
-                        int e = (int)((c >> s) & 255) - (int)((q >> s) & 255);
-                        e2 += (uint32_t)(e * e);
-                    }
-                    if (e2 < best) best = e2, bi = (uint8_t)i;
-                }
-                it = nearest.emplace(c, bi).first;
-            }
+            if (it == nearest.end()) it = nearest.emplace(c, xtex::nearest(t6.pal, c)).first;
             float gl = 4 * G[y][x] * 255;
             g_text[z256.at(x, y)] = it->second;
             g_glow[z256.at(x, y)] = (uint8_t)(gl > 255 ? 255 : gl + 0.5f);
         }
     memcpy(dt, g_text, sizeof g_text);
     memcpy(dg, g_glow, sizeof g_glow);
-    xd3d::texture_note_write(dt, sizeof g_text); // the texture cache uploads them again (also where the write watch is missing)
-    xd3d::texture_note_write(dg, sizeof g_glow);
+    xtex::written(dt, sizeof g_text); // the texture cache uploads them again (also where the write watch is missing)
+    xtex::written(dg, sizeof g_glow);
     g_made = true;
     logf("ng04 exit menu: EXIT GAME written into the title's spare row textures (%zu colours)", nearest.size());
     return 1;

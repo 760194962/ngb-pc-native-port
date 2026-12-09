@@ -82,6 +82,55 @@ def moved_entry(name, at):
     return mp.read2(at, n), '; '.join(text)
 
 
+def table_bound(d, secs, table):
+    """the bounds the game checks a texture number against before looking the table up: cmp e?x, imm32 a few
+    instructions before an instruction naming the table (or its second dword)"""
+    nm, va, vs, raw, rs = [x for x in secs if x[0] == '.text'][0]
+    ops = (b'\x3D', b'\x81\xF9', b'\x81\xFA', b'\x81\xFB', b'\x81\xFE', b'\x81\xFF')
+    found = set()
+    for t in (table, table + 4):
+        for m in re.finditer(re.escape(struct.pack('<I', t)), d[raw:raw + rs]):
+            w = d[raw + m.start() - 24:raw + m.start()]
+            for op in ops:
+                i = w.rfind(op)
+                if i >= 0 and i + len(op) + 4 <= len(w):
+                    found.add(struct.unpack_from('<I', w, i + len(op))[0])
+                    break
+    return found
+
+
+def texture_table(known):
+    """the sprites' texture table and its size: paired code names only its second dword (the palettes, in the sprite
+    routine); the size is the bound checked before its look-ups, the same everywhere in both builds"""
+    pal = mp.data('tex_table + 4', known['tex_table'] + 4)
+    table = pal - 4 if pal else None
+    b1 = table_bound(mp.d1, mp.s1, known['tex_table'])
+    b2 = table_bound(mp.d2, mp.s2, table) if table else set()
+    if b1 == {known['tex_count']} and len(b2) == 1:
+        count = b2.pop()
+        print('%-22s 0x%x -> 0x%x (the bound checked before the table\'s look-ups, as in the known build)' % (
+            'tex_count', known['tex_count'], count))
+        return table, count
+    mp.bad.append('tex_count: 0x%x, bounds found %s / %s' % (known['tex_count'], b1, b2))
+    return table, None
+
+
+def pushed_immediates(read, fn, size=0x100):
+    """for each call in the first bytes of a function, the immediates pushed since the call before it"""
+    import capstone
+    md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32)
+    calls, imms = [], []
+    for ins in md.disasm(read(fn, size), fn):
+        if ins.mnemonic == 'call':
+            calls.append(imms)
+            imms = []
+        elif ins.mnemonic == 'push' and ins.op_str.startswith('0x'):
+            imms.append(int(ins.op_str, 16))
+        elif ins.mnemonic == 'ret':
+            break
+    return calls
+
+
 sets = parse_sets(SITES)
 
 # ---- the EXIT GAME row ----
@@ -120,12 +169,35 @@ if kind == 'NgbExitMenuSites':
         mp.bad.append('input_entry: %s does not read [ebx + 0xb4]' % how)
         entry = None
     new['input_entry'], new['input_entry_len'], entry_text = (list(entry), len(entry), how) if entry else (None, None, '')
+    # the sprites: the record lookup, the texture table. The rows as sprites (the European release): the list's draw is
+    # given the first row sprite and the sprites a language has (push count, push first before its call in the frame)
+    new['sprite'] = mp.code('sprite', known['sprite'])
+    new['tex_table'], new['tex_count'] = texture_table(known)
+    two = lambda calls: [c for c in calls if len(c) == 2]  # noqa: E731
+    known_two = two(pushed_immediates(mp.read1, known['draw']))
+    new_two = two(pushed_immediates(mp.read2, new['draw'])) if new['draw'] else []
+    if not known_two and len(new_two) == 1 and not known['row_sprites']:
+        new['sprites_per_language'], new['row_sprites'] = new_two[0]
+        # the selected row's glow: the frame's last call, given this language's row widths
+        import capstone
+        md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32)
+        calls = []
+        for ins in md.disasm(mp.read2(new['draw'], 0x400), new['draw']):
+            if ins.mnemonic == 'call':
+                calls.append(ins.address)
+            elif ins.mnemonic == 'ret':
+                break
+        new['row_widths_call'] = calls[-1] if mp.read2(calls[-1], 1) == bytes([0xE8]) else None
+        print('%-22s 0x%08x (the frame\'s last call)' % ('row_widths_call', calls[-1]))
+        print('%-22s 0x%x, %d a language (pushed for the list\'s draw in the menu\'s frame)' % (
+            'row_sprites', new['row_sprites'], new['sprites_per_language']))
+    else:
+        new['row_sprites'], new['sprites_per_language'] = known['row_sprites'], known['sprites_per_language']
+        new['row_widths_call'] = known['row_widths_call']
 else:
     for f in ('ids', 'p2', 'count', 'pad', 'port', 'text_on'):
         new[f] = mp.data(f, known[f])
-    # the texture table: paired code names only its second dword (the palettes, in the sprite routine)
-    pal = mp.data('tex_table + 4', known['tex_table'] + 4)
-    new['tex_table'] = pal - 4 if pal else None
+    new['tex_table'], new['tex_count'] = texture_table(known)
     for f in ('menu_draw', 'box', 'sound', 'sprite'):
         new[f] = mp.code(f, known[f])
     # the text lookup was changed for the languages: what the paired calls of it call
@@ -141,29 +213,6 @@ else:
     b = mp.m.func(known['select_skip'])
     new['select_skip'] = mp.code('select_skip', known['select_skip'],
                                  call_to(b, new['menu_draw']) if b and new['menu_draw'] else None)
-    # the texture table's size: the bound the game checks a texture number against before each look-up,
-    # cmp e?x, imm32 then (within a few instructions) lea r, [r*8 + table]; every such bound the same
-    def bounds(d, secs, table):
-        nm, va, vs, raw, rs = [x for x in secs if x[0] == '.text'][0]
-        found = set()
-        for m in re.finditer(re.escape(struct.pack('<I', table)), d[raw:raw + rs]):
-            at = m.start()
-            w = d[raw + at - 24:raw + at]
-            c = [w.rfind(op) for op in (b'\x3D', b'\x81\xF9', b'\x81\xFA', b'\x81\xFB', b'\x81\xFE', b'\x81\xFF')]
-            for op, i in zip((b'\x3D', b'\x81\xF9', b'\x81\xFA', b'\x81\xFB', b'\x81\xFE', b'\x81\xFF'), c):
-                if i >= 0 and i + len(op) + 4 <= len(w):
-                    found.add(struct.unpack_from('<I', w, i + len(op))[0])
-                    break
-        return found
-    b1 = bounds(mp.d1, mp.s1, known['tex_table'])
-    b2 = bounds(mp.d2, mp.s2, new['tex_table']) if new['tex_table'] else set()
-    if b1 == {known['tex_count']} and len(b2) == 1:
-        new['tex_count'] = b2.pop()
-        print('%-22s 0x%x -> 0x%x (the bound checked before the table\'s look-ups, the same as the known build\'s)' % (
-            'tex_count', known['tex_count'], new['tex_count']))
-    else:
-        new['tex_count'] = None
-        mp.bad.append('tex_count: 0x%x, bounds found %s / %s' % (known['tex_count'], b1, b2))
 
 # ---- the Live boxes ----
 jumps = []
@@ -179,6 +228,8 @@ def value(v, nv, f):
     if isinstance(v, list):
         width = 2 if f == 'input_entry' else 8
         return '{%s}' % ', '.join(('0x%0*X' % (width, x)) if x is not None else 'MISSING' for x in (nv or [None] * len(v)))
+    if nv == 0 and f in ('row_sprites', 'sprites_per_language', 'row_widths_call'):
+        return '0'
     return ('0x%08X' % nv) if nv else 'MISSING'
 
 

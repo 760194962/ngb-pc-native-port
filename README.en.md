@@ -108,8 +108,8 @@ and signatures differ; it uses the same tables too. The European release (Redump
 (En,Fr,De,Es,It)") is the same source compiled again for five languages: the functions in the same order, every
 address moved; its tables and addresses are carried over from the US builds' by matching code and checked one by one
 (project/docs/13). Ⓐ cancels its Xbox Live boxes as
-in the other builds (checked in its code, not yet tried online); the main menu's EXIT GAME row is not there yet (the release redraws that menu for its five
-languages and the row shows the wrong words; more analysis needed). The bundled programs are identical in every build:
+in the other builds (checked in its code, not yet tried online); the main menu has the EXIT GAME row too (in English
+in every language, as the box; its letters are the menu's own). The bundled programs are identical in every build:
 
 | Bundled program | SHA-256 |
 |---|---|
@@ -270,6 +270,15 @@ its textures were uploaded; its GPU timestamps show when the driver handed the G
 `args = --vsh-record "<game folder>\vsh_record.bin" --hitch-detail`, play, then give the author `cache\shaders\`,
 `cache\draw_states.bin`, `cache\texture_pool.txt`, `cache\cpu_textures.bin`, `vsh_record.bin` and `logs\black.log` -- **before
 updating to a new version**: a new version drops the draw states learned locally.
+
+### 3.0.0t: EXIT GAME on the European main menu (test build)
+
+- **The European main menu's last row is now EXIT GAME**: the European builds draw each row as a word sprite, and the ninth row used to take the hidden difficulty name NINJA DOG. Its sprite texture is now replaced with EXIT GAME in each of the five languages; the box, Ⓑ close and Ⓐ exit work, and moving up/down skips hidden rows as in the US build.
+- EXIT GAME is built from the menu's own letters and mapped into the target texture's own palette; the source pictures are hash-checked, and a different build keeps the original eight rows.
+- The 2D sprites are drawn at the end of the frame, so the texture is replaced only while the main menu is up and restored at the Swap; no other screen sees it.
+- The selected row's glow gets a ninth width per language instead of reading past the table into the next language.
+- Adds the shared `games/ninja_gaiden/xtex.*` (sprites, swizzle, hashes, nearest palette) and `frame_end.*`; the 2004 code now uses the same helpers.
+- This is a test build (`t`), not a stable release; the five European menus, box, close and exit still need play testing.
 
 ### 2.3.1.2: the Fixed game clock switch back on the launcher; a few safety fixes
 
