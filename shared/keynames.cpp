@@ -1,5 +1,6 @@
-// A PC key's settings-file name and back (keynames.h). Moved out of BLACK's input/bindings.cpp (docs/33 stage 2).
-#include "input/keynames.h"
+// A PC key's settings-file name and back (keynames.h). Moved out of BLACK's input/bindings.cpp (docs/33 stage 2), then
+// to shared/ for the launcher too (it had a copy without the mouse buttons).
+#include "keynames.h"
 
 #include <windows.h>
 

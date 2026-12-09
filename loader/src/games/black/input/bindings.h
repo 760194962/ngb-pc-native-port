@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <string>
 
-#include "input/keynames.h"
+#include "keynames.h"
 
 namespace bindings {
 

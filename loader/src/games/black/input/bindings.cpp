@@ -19,7 +19,7 @@
 #include "games/black/input/bindings.h"
 
 #include "common.h"
-#include "input/keynames.h"
+#include "keynames.h"
 #include "input/mouse.h"
 #include "games/black/input/mouselook.h"
 #include "settings.h"

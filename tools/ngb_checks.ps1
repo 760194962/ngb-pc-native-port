@@ -13,9 +13,12 @@
 #      (TDATA\54430003\$u), copied for a second run of the US disc 1.02.04. Without -Games, 3 is refused unless -NoGames says so.
 #      Each run's setup lines (build, tables, patches, hooks) are kept with -SaveGames <folder> and must match those in
 #      -GameBaseline <folder>.
+#      The bundled programs found beside them (shared/known_xbes.inc, need Bundled: Black's arcade game, the SNES trilogy)
+#      run too, for -BundledSeconds, started as their game starts them (a launch data page); no load meter needed there.
 # The games run on the integrated GPU (-Gpu 1, Windows' per-program preference, removed afterwards; 2 = the dedicated one).
-#   tools\ngb_checks.ps1 -Bin <folder of the programs> -Games <folder> [-Ng04UpdateHdd <hdd>] [-NoGames] [-Seconds 40]
+#   tools\ngb_checks.ps1 -Bin <folder of the programs> -Games <folder> [-Ng04UpdateHdd <hdd>] [-NoGames] [-Seconds 40] [-BundledSeconds 20]
 param([Parameter(Mandatory = $true)][string]$Bin, [string]$Games, [string]$Ng04UpdateHdd, [switch]$NoGames, [int]$Seconds = 40,
+      [int]$BundledSeconds = 20,
       [int]$Gpu = 1, [string]$LauncherBaseline, [string]$SaveLauncher, [switch]$LauncherFull,
       [string]$SaveGames, [string]$GameBaseline)
 $ErrorActionPreference = 'Stop'
@@ -105,6 +108,24 @@ try {
         # skipped), each by its own program (the XBE's title ID: 54430003 Ninja Gaiden 2004, else Ninja Gaiden Black), so a
         # build added to the port is run as soon as its files are there (docs/34 §3). 2004 also with its title update.
         $runs = @()
+        # The bundled programs (shared/known_xbes.inc, need Bundled), each run as its game starts it: with the launch data
+        # page XAPI's XLaunchNewImage leaves (kernel/k_misc.cpp), the program's own title ID in it (with another the SNES
+        # trilogy goes back at once) and the game's return path in the title's data.
+        $bundled = @{}
+        foreach ($m in [regex]::Matches((Get-Content -LiteralPath "$root\shared\known_xbes.inc" -Raw), 'X\("([0-9a-f]{64})", "([^"]+)", [^,]+, Bundled,')) { $bundled[$m.Groups[1].Value] = $m.Groups[2].Value }
+        function New-LaunchPage([string]$file, [uint32]$title, [string]$out) {
+            $p = New-Object byte[] 4096
+            $put = { param($at, [string]$s) $b = [Text.Encoding]::ASCII.GetBytes($s); [Array]::Copy($b, 0, $p, $at, $b.Length) }
+            [BitConverter]::GetBytes($title).CopyTo($p, 4)
+            & $put 8 "\Device\CdRom0;$file"
+            # XAPI's own copy of the path, device and file apart (its length with the 0 at +0x216)
+            [BitConverter]::GetBytes([uint16]1).CopyTo($p, 0x214); [BitConverter]::GetBytes([uint16]15).CopyTo($p, 0x216)
+            & $put 0x21C '\Device\CdRom0'; & $put 0x22B $file
+            # the title's data (+0x400): the game's "go back to D:\default.xbe" (2 at +0x220); what Black keeps after it
+            # (+0x328 on, its own state) is left out: no bundled program needs it to start
+            [BitConverter]::GetBytes([uint32]2).CopyTo($p, 0x620); & $put 0x624 'D:\default.xbe'
+            [IO.File]::WriteAllBytes($out, $p)
+        }
         foreach ($dir in Get-ChildItem -LiteralPath $Games -Directory | Sort-Object Name) {
             $x = Join-Path $dir.FullName 'default.xbe'
             if (-not (Test-Path -LiteralPath $x)) { continue }
@@ -119,6 +140,13 @@ try {
             $runs += @{ exe = $exe; xbe = "$($dir.Name)\default.xbe"; name = $dir.Name; hdd = '' }
             # the title update runs instead of the US disc's 1.02.04 only (loader main.cpp; the certificate's version, +0xAC)
             if ($ng04 -and $Ng04UpdateHdd -and [BitConverter]::ToUInt32($b, [int]$cert + 0xAC) -eq 0x10204) { $runs += @{ exe = $exe; xbe = "$($dir.Name)\default.xbe"; name = "$($dir.Name) title update"; hdd = $Ng04UpdateHdd } }
+            foreach ($f in Get-ChildItem -LiteralPath $dir.FullName -File -Filter *.xbe | Sort-Object Name) {
+                $h = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLower()
+                if (-not $bundled.ContainsKey($h)) { continue }
+                $fb = [IO.File]::ReadAllBytes($f.FullName)
+                $fc = [BitConverter]::ToUInt32($fb, 0x118) - [BitConverter]::ToUInt32($fb, 0x104)
+                $runs += @{ exe = $exe; xbe = "$($dir.Name)\$($f.Name)"; name = "$($dir.Name) $($f.BaseName)"; hdd = ''; page = $f.Name; title = [BitConverter]::ToUInt32($fb, [int]$fc + 8) }
+            }
         }
         if (-not $runs) { throw "no installed game under $Games" }
         foreach ($r in $runs) {
@@ -136,11 +164,14 @@ try {
             $prog = "$d\$($r.exe)"
             Set-ItemProperty $prefs -Name $prog -Value "GpuPreference=$Gpu;"
             $log = "$d\game.log"
+            $secs = if ($r.page) { $BundledSeconds } else { $Seconds }
+            $more = @()
+            if ($r.page) { New-LaunchPage $r.page $r.title "$d\launch.bin"; $more = @('--launch-data', "`"$d\launch.bin`"") }
             try {
-                $proc = Start-Process -FilePath $prog -WorkingDirectory $d -PassThru -ArgumentList @(
-                    "`"$xbe`"", '--background', '--offline', '--window', '1280x720', '--timeout', $Seconds, '--shot-every', '100000000',
-                    '--hdd', "`"$d\hdd`"", '--log', "`"$log`"")
-                if (-not $proc.WaitForExit(($Seconds + 120) * 1000)) { Stop-Process -Id $proc.Id -Force; throw "$($r.name): still running $($Seconds + 120) s after start" }
+                $proc = Start-Process -FilePath $prog -WorkingDirectory $d -PassThru -ArgumentList (@(
+                    "`"$xbe`"", '--background', '--offline', '--window', '1280x720', '--timeout', $secs, '--shot-every', '100000000',
+                    '--hdd', "`"$d\hdd`"", '--log', "`"$log`"") + $more)
+                if (-not $proc.WaitForExit(($secs + 120) * 1000)) { Stop-Process -Id $proc.Id -Force; throw "$($r.name): still running $($secs + 120) s after start" }
             } finally { Remove-ItemProperty $prefs -Name $prog -ErrorAction SilentlyContinue }
             $text = if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw } else { '' }
             $faults = [regex]::Matches($text, 'UNIMPLEMENTED|exiting with code 1 \(unhandled').Count
@@ -149,7 +180,8 @@ try {
             $timeout = $text -match 'exit requested: timeout'
             # the title update's run must really be the update (main.cpp: the disc's program swapped for it)
             if ($r.hdd -and $text -notmatch 'the title update on the hard disk runs instead') { throw "$($r.name): the disc's program ran, not the update in $($r.hdd)" }
-            if ($faults -or -not $timeout -or $frames -lt 300 -or $timed -lt 1) {
+            # the load meter times the main programs' Direct3D only (the bundled ones have no loading)
+            if ($faults -or -not $timeout -or $frames -lt 300 -or ($timed -lt 1 -and -not $r.page)) {
                 $keep = "$root\dist\check-$($r.name -replace '[^\w]', '_').log"
                 Copy-Item -LiteralPath $log $keep -ErrorAction SilentlyContinue
                 throw "$($r.name): $faults faults, $([int]$frames) frames, $timed Direct3D functions timed, ran to the timeout: $timeout (exit $($proc.ExitCode); log $keep)"
@@ -173,7 +205,7 @@ try {
                 $diff = Compare-Object (Get-Content -LiteralPath $base) $setup
                 if ($diff) { throw "$($r.name): set up differently from $base`n$(($diff | ForEach-Object { "  $($_.SideIndicator) $($_.InputObject)" }) -join "`n")" }
             }
-            "$($r.name): $Seconds s, $frames frames, $timed Direct3D functions timed, no faults, $($setup.Count) setup lines$(if ($GameBaseline) { ' as the baseline' })"
+            "$($r.name): $secs s, $frames frames, $timed Direct3D functions timed, no faults, $($setup.Count) setup lines$(if ($GameBaseline) { ' as the baseline' })"
         }
     } else { Write-Warning 'the games were not run (-NoGames)' }
 } finally {

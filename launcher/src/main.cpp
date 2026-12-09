@@ -2813,7 +2813,7 @@ struct Painter {
         segmented(kHitCtlTab, c.right - 26 - 2 * 110 - 6, c.top + 12, {S(Str::KeyboardCard), S(Str::PadCard)}, g.ctl_tab, [](int i) { g.ctl_tab = i; }, 110);
         const float top = c.top + 52, rh = 32;
         if (g.ctl_tab == 0) {
-            for (int i = 0; i < keys::kInputs; i++) {
+            for (int i = 0; i < padlayout::kInputs; i++) {
                 int col = i < 12 ? 0 : 1, row = i % 12;
                 float x = c.left + 26 + col * 390, y = top + row * rh;
                 text(S((Str)((int)Str::InA + i)), {x, y, x + 150, y + 28}, 13, kAsh, 1.0f, DWRITE_FONT_WEIGHT_NORMAL, nullptr,
@@ -2836,14 +2836,14 @@ struct Painter {
             text(S(Str::KeyHint), {c.left, c.bottom + 8, c.right, c.bottom + 30}, 12, kAsh, 0.8f);
         } else {
             std::vector<ListRow> sources;
-            for (int b = 0; b < keys::kButtons; b++) sources.push_back({S((Str)((int)Str::InA + b))});
-            for (int i = keys::kButtons - 1; i >= 0; i--) { // drawn bottom up: an open list lies over the rows below it
+            for (int b = 0; b < padlayout::kButtons; b++) sources.push_back({S((Str)((int)Str::InA + b))});
+            for (int i = padlayout::kButtons - 1; i >= 0; i--) { // drawn bottom up: an open list lies over the rows below it
                 int col = i < 6 ? 0 : 1, row = i % 6;
                 float x = c.left + 26 + col * 390, y = top + row * 52;
                 text(S((Str)((int)Str::InA + i)), {x, y, x + 150, y + 30}, 13, kAsh);
                 int src = pad_source(i);
                 drop_list(kHitPadMap + i * 16, x + 160, y - 1, {200, 200, 0, 0}, sources[src], sources, src, L"", [i](int row) {
-                    if (row >= 0 && row < keys::kButtons) black_ini_set((std::string("padmap_") + keys::input_ini(i)).c_str(), keys::input_ini(row));
+                    if (row >= 0 && row < padlayout::kButtons) black_ini_set((std::string("padmap_") + padlayout::kIni[i]).c_str(), padlayout::kIni[row]);
                 });
                 if (src != i) text(S(Str::PadChanged), {x + 160, y + 32, x + 370, y + 50}, 11.5f, kGold, 0.9f);
             }
@@ -3396,24 +3396,24 @@ void saves_action(int what)
 // The key in a slot (the page's value: changed or saved; no kb_ line = the game program's default layout)
 uint16_t kb_key(int input, int slot)
 {
-    std::string v = black_ini((std::string("kb_") + keys::input_ini(input)).c_str());
-    if (v.empty()) return keys::default_key(input, slot);
+    std::string v = black_ini((std::string("kb_") + padlayout::kIni[input]).c_str());
+    if (v.empty()) return padlayout::kDefaults[input][slot];
     size_t comma = v.find(',');
-    return keys::parse(slot == 0 ? v.substr(0, comma) : comma == std::string::npos ? "" : v.substr(comma + 1));
+    return keynames::from_ini(slot == 0 ? v.substr(0, comma) : comma == std::string::npos ? "" : v.substr(comma + 1));
 }
 
 void kb_write(int input, uint16_t k0, uint16_t k1)
 {
     if (!k0) k0 = k1, k1 = 0;
-    std::string v = k0 ? keys::ini_name(k0) : "none";
-    if (k1) v += "," + keys::ini_name(k1);
-    black_ini_set((std::string("kb_") + keys::input_ini(input)).c_str(), v);
+    std::string v = k0 ? keynames::ini_name(k0) : "none";
+    if (k1) v += "," + keynames::ini_name(k1);
+    black_ini_set((std::string("kb_") + padlayout::kIni[input]).c_str(), v);
 }
 
 // A key into a slot (0: clear it); taken from wherever else it was, so one key means one input
 void kb_set(int input, int slot, uint16_t k)
 {
-    for (int i = 0; k && i < keys::kInputs; i++)
+    for (int i = 0; k && i < padlayout::kInputs; i++)
         for (int s = 0; s < 2; s++)
             if ((i != input || s != slot) && kb_key(i, s) == k) kb_write(i, s ? kb_key(i, 0) : 0, s ? 0 : kb_key(i, 1));
     uint16_t a = kb_key(input, 0), b = kb_key(input, 1);
@@ -3425,9 +3425,9 @@ void kb_set(int input, int slot, uint16_t k)
 // The PC pad button a game button comes from (padmap_<button>; its own by default)
 int pad_source(int button)
 {
-    std::string v = black_ini((std::string("padmap_") + keys::input_ini(button)).c_str());
-    for (int b = 0; b < keys::kButtons; b++)
-        if (v == keys::input_ini(b)) return b;
+    std::string v = black_ini((std::string("padmap_") + padlayout::kIni[button]).c_str());
+    for (int b = 0; b < padlayout::kButtons; b++)
+        if (v == padlayout::kIni[b]) return b;
     return button;
 }
 
@@ -3483,8 +3483,8 @@ void reset_page(Page p)
         black_ini_set("perfhud", "0");
         set_gpu_preference(2);
     } else if (p == kControls) {
-        for (int i = 0; i < keys::kInputs; i++) kb_write(i, keys::default_key(i, 0), keys::default_key(i, 1));
-        for (int b = 0; b < keys::kButtons; b++) black_ini_set((std::string("padmap_") + keys::input_ini(b)).c_str(), keys::input_ini(b));
+        for (int i = 0; i < padlayout::kInputs; i++) kb_write(i, padlayout::kDefaults[i][0], padlayout::kDefaults[i][1]);
+        for (int b = 0; b < padlayout::kButtons; b++) black_ini_set((std::string("padmap_") + padlayout::kIni[b]).c_str(), padlayout::kIni[b]);
     } else if (p == kOnline) { // the chosen files stay
         black_ini_set("online", "0");
         black_ini_set("online_dns_mode", "insignia");
@@ -3621,7 +3621,7 @@ LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     case WM_LBUTTONUP: {
         if (g.capture >= 0 && !g.drag) { // a click elsewhere cancels a waiting key box
             int cid = hit_at(GET_X_LPARAM(lp) * scale, GET_Y_LPARAM(lp) * scale);
-            if (cid < kHitKey || cid >= kHitKey + keys::kInputs * 2) g.capture = -1;
+            if (cid < kHitKey || cid >= kHitKey + padlayout::kInputs * 2) g.capture = -1;
         }
         if (g.drag) { // the slider's value is saved once it is let go
             char b[16];

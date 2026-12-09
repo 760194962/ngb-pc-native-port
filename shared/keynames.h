@@ -1,5 +1,6 @@
 // A PC key's name as the settings file spells it ("Space", "J", "F5", "Num3", "0xBA") and back: shared by every game's
-// keys (input/padkeys.cpp for Ninja Gaiden, BLACK's input/bindings.cpp), so neither needs the other.
+// keys (input/padkeys.cpp for Ninja Gaiden, BLACK's input/bindings.cpp) and the launcher's Controls page, so all spell a
+// key the same.
 #pragma once
 
 #include <cstdint>
