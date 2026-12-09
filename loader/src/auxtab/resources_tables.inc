@@ -109,6 +109,25 @@ static const Hle kAuxResourcesEU[] = {
     {0x003d10d0u, "Get2DSurfaceDesc", (void *)&D3D_Get2DSurfaceDesc, "edi ebx esi", false}, // x2.1 0x003cea10
     {0, nullptr, nullptr, "", false},
 };
+static const Hle kAuxResourcesNG04EU[] = {
+    {0x0039ef80u, "D3DDevice_CreateVertexBuffer2", (void *)&D3DDevice_CreateVertexBuffer2, "s", true}, // x2.1 0x003c97e0
+    {0x0039f770u, "D3DResource_AddRef", (void *)&D3DResource_AddRef, "s", true}, // x2.1 0x003c9fd0
+    {0x0039f7b0u, "D3DResource_Release", (void *)&D3DResource_Release, "s", true}, // x2.1 0x003ca010
+    {0x0039f660u, "D3D_DestroyResource_0__LTCG_edi1", (void *)&D3D_DestroyResource, "edi", false}, // x2.1 0x003c9ec0
+    {0x003a41b0u, "D3D_GetLevelInfo", (void *)&D3D_GetLevelInfo, "s s s s s s s s", false}, // x2.1 0x003ceab0
+    {0x0039f910u, "D3D_CreateSurfaceHeader", (void *)&D3D_CreateSurfaceHeader, "eax edi s s", true}, // x2.1 0x003ca170
+    {0x0039dd20u, "D3DTexture_GetSurfaceLevel2", (void *)&D3DTexture_GetSurfaceLevel2, "eax s", true}, // x2.1 0x003c8580
+    {0x003a4110u, "Get2DSurfaceDesc", (void *)&D3D_Get2DSurfaceDesc, "edi ebx esi", false}, // x2.1 0x003cea10
+    {0, nullptr, nullptr, "", false},
+};
+static const Hle kAuxResourcesNG04EUTomoe[] = {
+    {0x00341f70u, "D3DPalette_Lock2", (void *)&D3DPalette_Lock2, "s s", true},
+    {0x0033dd30u, "D3DResource_AddRef", (void *)&D3DResource_AddRef, "s", true},
+    {0x0033dd70u, "D3DResource_Release", (void *)&D3DResource_Release, "s", true},
+    {0x0033dc10u, "D3D_DestroyResource", (void *)&D3D_DestroyResource, "s", false},
+    {0x0033de60u, "D3DSurface_LockRect", (void *)&D3DSurface_LockRect, "s s s s", true},
+    {0, nullptr, nullptr, "", false},
+};
 const Hle *hle_resource_table_aux(const char *xbe, size_t *count)
 {
     if (!strcmp(xbe, "NinjaTomoe")) {
@@ -150,6 +169,14 @@ const Hle *hle_resource_table_aux(const char *xbe, size_t *count)
     if (!strcmp(xbe, "EU")) {
         *count = sizeof kAuxResourcesEU / sizeof kAuxResourcesEU[0] - 1;
         return kAuxResourcesEU;
+    }
+    if (!strcmp(xbe, "NG04EU")) {
+        *count = sizeof kAuxResourcesNG04EU / sizeof kAuxResourcesNG04EU[0] - 1;
+        return kAuxResourcesNG04EU;
+    }
+    if (!strcmp(xbe, "NG04EUTomoe")) {
+        *count = sizeof kAuxResourcesNG04EUTomoe / sizeof kAuxResourcesNG04EUTomoe[0] - 1;
+        return kAuxResourcesNG04EUTomoe;
     }
     *count = 0;
     return nullptr;

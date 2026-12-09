@@ -29,8 +29,10 @@ uint64_t image_size(const std::wstring &iso, std::wstring *error);
 // The supported builds (shared/known_xbes.inc): the user's Hurricane edition x2.1 in Chinese / English and in
 // Japanese / English, the basic edition x2 (Chinese / English), the original US release they are all made from and
 // the Japan / Korea release (the US build signed for its region), the European release (compiled anew, five languages);
-// and Ninja Gaiden (2004)'s disc (Ng04), a game of its own in the launcher.
-enum class Edition { None, X21, X21Jp, BasicX2, Us, Ng04, JapanKorea, Europe };
+// and Ninja Gaiden (2004)'s discs (Ng04, Ng04Europe), a game of its own in the launcher.
+enum class Edition { None, X21, X21Jp, BasicX2, Us, Ng04, JapanKorea, Europe, Ng04Europe };
+// Whether an edition is Ninja Gaiden (2004)'s (the US disc or the European one), not Black's
+inline bool is_ng04(Edition e) { return e == Edition::Ng04 || e == Edition::Ng04Europe; }
 
 // Whether dir holds a supported build: default.xbe and the programs it launches, with their known SHA-256 (the
 // Hurricane editions: four; the basic edition and the US release: the two arcade programs). *detail: what was found (or

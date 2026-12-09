@@ -13,15 +13,15 @@ bool running_unknown() { return !g_cfg.profile; }
 //  BLACK's own patches      x
 //  other screen shapes           x(1)                         x(1)
 //  HUD at the sides              x(1)                         x(1)
-//  EXIT GAME row                 Ngb(3)                       Ng04
+//  EXIT GAME row                 Ngb(3)                       Ng04(3)
 //  5.1 music fix                 x
 //  CPU textures kept             x     x      x               x     x     x          x            x
 //  saved volumes                 x                            x
-//  Live boxes cancel (2)         Ngb(3)                       Ng04        Ng04
+//  Live boxes cancel (2)         Ngb(3)                       Ng04(3)     Ng04(3)
 //
 // (1) where the build's address of it is known (BuildProfile::aspect_const, ::wide2d)
 // (2) only when the port's own Xbox Live dashboard cannot run (main.cpp)
-// (3) the builds whose code is at the US release's addresses (BuildProfile::us_code): not the European release yet
+// (3) the builds these patches were written for (BuildProfile::fixed_patches): not the European releases yet
 Patches patches_for(const BuildProfile *p)
 {
     Patches r;
@@ -34,11 +34,12 @@ Patches patches_for(const BuildProfile *p)
     switch (p->game) {
     case Game::NinjaGaidenBlack:
         if (main) r.music51 = true, r.saved_volumes = true; // found by their bytes in any build
-        if (main && p->us_code) r.exit_menu = ExitMenu::Ngb, r.live_boxes = LiveBoxes::Ngb; // written for the US addresses
+        if (main && p->fixed_patches) r.exit_menu = ExitMenu::Ngb, r.live_boxes = LiveBoxes::Ngb; // written for its addresses
         break;
     case Game::NinjaGaiden2004:
-        if (main) r.exit_menu = ExitMenu::Ng04, r.saved_volumes = true;
-        if (main || p->program == Program::Downloader) r.live_boxes = LiveBoxes::Ng04;
+        if (main) r.saved_volumes = true; // found by its bytes in any build
+        if (main && p->fixed_patches) r.exit_menu = ExitMenu::Ng04; // written for its addresses
+        if ((main || p->program == Program::Downloader) && p->fixed_patches) r.live_boxes = LiveBoxes::Ng04;
         break;
     case Game::Black:
     case Game::XboxDashboard:

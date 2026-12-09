@@ -386,7 +386,7 @@ Str checked_text(install::Edition e)
     } kChecked[] = {{install::Edition::X21, Str::GameChecked},           {install::Edition::X21Jp, Str::GameCheckedJp},
                     {install::Edition::BasicX2, Str::GameCheckedBasic},  {install::Edition::Us, Str::GameCheckedUs},
                     {install::Edition::JapanKorea, Str::GameCheckedJk}, {install::Edition::Europe, Str::GameCheckedEu},
-                    {install::Edition::Ng04, Str::GameCheckedNg04}};
+                    {install::Edition::Ng04, Str::GameCheckedNg04},     {install::Edition::Ng04Europe, Str::GameCheckedNg04Eu}};
     for (const auto &c : kChecked)
         if (c.edition == e) return c.text;
     return Str::GameChecked;
@@ -624,7 +624,7 @@ void check_game()
     g.checked_game = dir;
     g.game_ok = exists(g.game) && install::check_game(dir, &g.game_detail, &g.game_edition);
     if (!exists(g.game)) g.game_detail.clear();
-    g.game_other = g.game_ok && (g.game_edition == install::Edition::Ng04) != ng04();
+    g.game_other = g.game_ok && install::is_ng04(g.game_edition) != ng04();
     if (g.game_other) g.game_ok = false;
 }
 

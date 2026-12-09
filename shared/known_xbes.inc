@@ -49,6 +49,13 @@ X("fcce4a17781b5a84483b821e0e8e39f4b4ea97e6b386cbb206f2b6df887f04ce", "downloade
 X("3bc7c979bc0f4b641f25a376afbc98e6ec614b2e5080b64feae022d9cce9e573", "downloader.xbe", E_NG04, Other, kProfileNg04Downloader)
 X("ca827a33c4b82e41f6eb3c10f78277ca4c01a329aa8c5ab49981bad4eb9097c3", "update.xbe", E_NG04, Other, kProfileNg04Updater)
 X("1023bafc5362928eee2a6429c86dcb5bb91c3aa03e58392e81f3def6ad4d56c8", "update.xbe", E_NG04, Other, kProfileNg04Updater)
+// the European disc 1.10.05: compiled anew (its own profile and tables); its downloader and updater are the US disc's
+// signed for it (code byte for byte the same); its two SNES programs are builds of their own
+X("a43a7fa7af24a1e1fb4d3e81be3a3bd7f2630d44b66a1a407907d31a075824a1", "default.xbe", E_NG04EU, Main, kProfileNg04Europe)
+X("0d86cdfa5299528fc5f33b3b7a5be71ed4e278f0e0dab0104cbdcd439d2cd2f2", "downloader.xbe", E_NG04EU, Other, kProfileNg04Downloader)
+X("20f918ff8bda5f3422cf3ab213ad1190efd2d840dedf2bd6e9ac2e775bfb9204", "update.xbe", E_NG04EU, Other, kProfileNg04Updater)
+X("ed90f512d9c5e8d53f1fc5e5217134a710eedba96e59319e6cd3509fb75a1528", "NinjaTomoe.xbe", E_NG04EU, Bundled, kProfileNg04EuTomoe)
+X("1c8c4ed63b343da44fbdd962cee2ec21e72818f03065fb7dd5575778de7fdf74", "NinjaTrilogy.xbe", E_NG04EU, Bundled, kProfileNg04EuTrilogy)
 // the title update 1.06.04 (TDATA\54430003\$u on the hard disk: the game program runs it instead of the disc's)
 X("86475ba502c0e7f147334b167041c3fd310f8fb34f9e77b0ee6e6866e0764ee3", "default.xbe", E_NG04, TitleUpdate, kProfileNg04Tu)
 X("a99574a8ac0d17702b20e4e5821372ab964cfdbecdaee6d4863f296d924b2e92", "downloader.xbe", E_NG04, Other, kProfileNg04DownloaderTu)

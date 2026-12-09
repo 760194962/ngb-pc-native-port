@@ -50,6 +50,16 @@ static const Hle kAuxDrawEU[] = {
     {0x003cc200u, "D3DDevice_DrawIndexedVertices", (void *)&D3DDevice_DrawIndexedVertices, "s s s", false}, // x2.1 0x003c9b40
     {0, nullptr, nullptr, "", false},
 };
+static const Hle kAuxDrawNG04EU[] = {
+    {0x0039f060u, "D3DDevice_DrawVerticesUP", (void *)&D3DDevice_DrawVerticesUP, "s s s s", false}, // x2.1 0x003c98c0
+    {0x0039f210u, "D3DDevice_DrawVertices_4__LTCG_ecx2_eax3", (void *)&D3DDevice_DrawVertices, "s ecx eax", false}, // x2.1 0x003c9a70
+    {0x0039f2e0u, "D3DDevice_DrawIndexedVertices", (void *)&D3DDevice_DrawIndexedVertices, "s s s", false}, // by name; x2.1 0x003c9b40
+    {0, nullptr, nullptr, "", false},
+};
+static const Hle kAuxDrawNG04EUTomoe[] = {
+
+    {0, nullptr, nullptr, "", false},
+};
 const Hle *hle_draw_table_aux(const char *xbe, size_t *count)
 {
     if (!strcmp(xbe, "NinjaTomoe")) {
@@ -91,6 +101,14 @@ const Hle *hle_draw_table_aux(const char *xbe, size_t *count)
     if (!strcmp(xbe, "EU")) {
         *count = sizeof kAuxDrawEU / sizeof kAuxDrawEU[0] - 1;
         return kAuxDrawEU;
+    }
+    if (!strcmp(xbe, "NG04EU")) {
+        *count = sizeof kAuxDrawNG04EU / sizeof kAuxDrawNG04EU[0] - 1;
+        return kAuxDrawNG04EU;
+    }
+    if (!strcmp(xbe, "NG04EUTomoe")) {
+        *count = sizeof kAuxDrawNG04EUTomoe / sizeof kAuxDrawNG04EUTomoe[0] - 1;
+        return kAuxDrawNG04EUTomoe;
     }
     *count = 0;
     return nullptr;

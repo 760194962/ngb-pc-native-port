@@ -150,6 +150,7 @@ enum : unsigned {
     E_NG04 = 1u << 4,    // Ninja Gaiden (2004)'s disc
     E_JK = 1u << 5,      // Ninja Gaiden Black's Japan / Korea release
     E_EU = 1u << 6,      // Ninja Gaiden Black's European release
+    E_NG04EU = 1u << 7,  // Ninja Gaiden (2004)'s European disc
     E_NGB_US_BASED = E_X21 | E_X21JP | E_BASICX2 | E_US,
 };
 enum Need { Main, Bundled, Other, TitleUpdate };
@@ -171,7 +172,7 @@ const struct {
 } kEditions[] = {
     {E_X21, Edition::X21, L"x2.1 zh"}, {E_X21JP, Edition::X21Jp, L"x2.1 jp"}, {E_BASICX2, Edition::BasicX2, L"x2 basic"},
     {E_US, Edition::Us, L"US"},        {E_NG04, Edition::Ng04, L"NG2004"}, {E_JK, Edition::JapanKorea, L"Japan / Korea"},
-    {E_EU, Edition::Europe, L"Europe"},
+    {E_EU, Edition::Europe, L"Europe"},        {E_NG04EU, Edition::Ng04Europe, L"NG2004 Europe"},
 };
 
 // The programs an edition must have beside default.xbe, in the list's order, each once
@@ -231,7 +232,7 @@ bool check_game(const std::wstring &dir, std::wstring *detail, Edition *edition)
     for (const std::wstring &f : files) {
         std::wstring p = dir + L"\\" + f;
         const bool there = GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES;
-        if (ed->edition == Edition::Ng04) { // (its messages as they were)
+        if (is_ng04(ed->edition)) { // (its messages as they were)
             if (!there || !known_for(f, sha256_file(p), ed->bit)) {
                 *detail = f + L": missing or another build";
                 return false;
