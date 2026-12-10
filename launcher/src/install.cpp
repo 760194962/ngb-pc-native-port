@@ -1,3 +1,4 @@
+#include "sha256.h"
 #include "install.h"
 
 #include <windows.h>
@@ -113,31 +114,6 @@ bool make_dirs(const std::wstring &path)
     size_t slash = path.find_last_of(L"\\/");
     if (slash == std::wstring::npos || slash < 3) return false;
     return make_dirs(path.substr(0, slash)) && (CreateDirectoryW(path.c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS);
-}
-
-std::string sha256_file(const std::wstring &path)
-{
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return "";
-    BCRYPT_ALG_HANDLE alg = nullptr;
-    BCRYPT_HASH_HANDLE hash = nullptr;
-    std::string out;
-    if (!BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) &&
-        !BCryptCreateHash(alg, &hash, nullptr, 0, nullptr, 0, 0)) {
-        std::vector<uint8_t> buf(1 << 20);
-        DWORD got;
-        while (ReadFile(h, buf.data(), (DWORD)buf.size(), &got, nullptr) && got) BCryptHashData(hash, buf.data(), got, 0);
-        uint8_t d[32];
-        if (!BCryptFinishHash(hash, d, 32, 0)) {
-            char hex[65];
-            for (int i = 0; i < 32; i++) sprintf_s(hex + i * 2, 3, "%02x", d[i]);
-            out = hex;
-        }
-    }
-    if (hash) BCryptDestroyHash(hash);
-    if (alg) BCryptCloseAlgorithmProvider(alg, 0);
-    CloseHandle(h);
-    return out;
 }
 
 // The programs the port knows (shared/known_xbes.inc, the list the loader reads too): default.xbe tells the edition,

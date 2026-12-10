@@ -10,6 +10,7 @@
 // port's own (handled and cleared here), the others go on to the game and are logged.
 #include "games/black/fe/calls.h"
 
+#include "code_patch.h"
 #include "common.h"
 #include "d3d/host.h"
 #include "games/black/fe/bind_list.h"
@@ -224,10 +225,7 @@ void install_fe_calls()
         logf("fe: the front-end call dispatcher at 0x%08x does not match this build; menu calls to the port are off", kDispatch);
         return;
     }
-    int32_t rel = (int32_t)((uintptr_t)&dispatch_thunk - (kDispatch + 5));
-    code[0] = 0xE9;
-    memcpy(code + 1, &rel, 4);
-    code[5] = code[6] = 0x90;
+    codepatch::branch(kDispatch, 0xE9, (const void *)&dispatch_thunk, 7);
 
     for (uint32_t at : kMenuInputCalls) {
         auto *c = (uint8_t *)(uintptr_t)at;
@@ -237,7 +235,6 @@ void install_fe_calls()
             logf("fe: the menu input call at 0x%08x does not match this build; the keyboard cannot use the menus", at);
             continue;
         }
-        int32_t r = (int32_t)((uintptr_t)&menu_input_thunk - (at + 5));
-        memcpy(c + 1, &r, 4);
+        codepatch::branch(at, 0xE8, (const void *)&menu_input_thunk);
     }
 }

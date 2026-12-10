@@ -1,4 +1,5 @@
 // blackrt.dll entry: BlackMain is called by black.exe (the address-space stub) and never returns.
+#include "sha256.h"
 #include "common.h"
 #include "fiber.h"
 
@@ -457,18 +458,6 @@ bool parse_args()
     if (g_cfg.symbols_path.empty() && GetFileAttributesW(L"notes\\functions.csv") != INVALID_FILE_ATTRIBUTES)
         g_cfg.symbols_path = L"notes\\functions.csv";
     return true;
-}
-
-std::string sha256_hex(const std::vector<uint8_t> &data)
-{
-    BCRYPT_ALG_HANDLE alg = nullptr;
-    uint8_t digest[32] = {};
-    if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0) return "?";
-    BCryptHash(alg, nullptr, 0, (PUCHAR)data.data(), (ULONG)data.size(), digest, 32);
-    BCryptCloseAlgorithmProvider(alg, 0);
-    char hex[65];
-    for (int i = 0; i < 32; i++) snprintf(hex + i * 2, 3, "%02x", digest[i]);
-    return hex;
 }
 
 // --multicore (the launcher's automatic CPU cores): the game threads are not pinned, but on a hybrid CPU they stay on the

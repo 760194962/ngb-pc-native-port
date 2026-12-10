@@ -15,6 +15,7 @@
 // rates keep only the stick's share. The flag is read on every call, so the menu switches it live.
 #include "games/black/input/autoaim.h"
 
+#include "code_patch.h"
 #include "common.h"
 
 #include <cstring>
@@ -55,10 +56,7 @@ void install_autoaim_patch()
         return;
     }
     autoaim_set(g_cfg.autoaim);
-    code[0] = 0xE9; // jmp thunk, then a nop over the rest of the 6-byte prologue
-    int32_t rel = (int32_t)((uintptr_t)assist_thunk - (kSite + 5));
-    memcpy(code + 1, &rel, 4);
-    code[5] = 0x90;
+    codepatch::branch(kSite, 0xE9, (const void *)assist_thunk, 6); // jmp thunk, a nop over the rest of the 6-byte prologue
     g_installed = true;
     logf("autoaim: switch installed at FUN_001d1e40 (auto-aim %s)", g_cfg.autoaim ? "on" : "off");
 }

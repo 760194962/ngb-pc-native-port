@@ -12,7 +12,7 @@ bool is(uint32_t at, const void *bytes, size_t n);           // the code at `at`
 bool is(uint32_t at, std::initializer_list<uint8_t> bytes);
 void put(uint32_t at, const void *bytes, size_t n);
 void put_u32(uint32_t at, uint32_t v);
-// a call (0xE8) or jmp (0xE9) at `at` to `to`, the rest of len (the instructions it replaces) made nops
+// a call (0xE8) or jmp (0xE9) at `at` to `to`, the rest of len (the instructions it replaces, 5 bytes or more) made nops
 void branch(uint32_t at, uint8_t op, const void *to, uint32_t len = 5);
 inline void branch(uint32_t at, uint8_t op, uint32_t to, uint32_t len = 5) { branch(at, op, (const void *)(uintptr_t)to, len); }
 // the bytes of a call at `at` of `to` (to check a call site)

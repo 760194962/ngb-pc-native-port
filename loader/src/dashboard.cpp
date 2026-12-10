@@ -2,6 +2,7 @@
 // its media and sounds) and C:\fonts, copied once from the registered xemu hard disk image (black.ini online_hdd, read
 // only) into the port's hard disk, and never shipped. Only the build the port has tables for runs (kProfileXod); any
 // other leaves the games' Live boxes answering Ⓐ as Ⓑ (ngb_livedash.cpp), as before.
+#include "sha256.h"
 #include "dashboard.h"
 #include "game_features.h"
 
@@ -20,18 +21,6 @@ namespace xk {
 bool dashboard_back(const char *why); // kernel/k_misc.cpp (it relaunches as XLaunchNewImage does)
 }
 bool dashboard_back_to_game(const char *why) { return xk::dashboard_back(why); }
-
-static std::string sha256_hex(const std::vector<uint8_t> &data)
-{
-    BCRYPT_ALG_HANDLE alg = nullptr;
-    uint8_t digest[32] = {};
-    if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0) return "?";
-    BCryptHash(alg, nullptr, 0, (PUCHAR)data.data(), (ULONG)data.size(), digest, 32);
-    BCryptCloseAlgorithmProvider(alg, 0);
-    char hex[65];
-    for (int i = 0; i < 32; i++) snprintf(hex + i * 2, 3, "%02x", digest[i]);
-    return hex;
-}
 
 std::wstring dashboard_xbe() { return host_full_path(g_cfg.hdd_dir) + L"\\Partition2\\xodash\\xonlinedash.xbe"; }
 

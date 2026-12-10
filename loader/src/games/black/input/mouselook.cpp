@@ -24,6 +24,7 @@
 // stores it). Later readers in the frame are the weapon sway; the values are rebuilt from the pad next frame.
 #include "games/black/input/mouselook.h"
 
+#include "code_patch.h"
 #include "common.h"
 
 #include <algorithm>
@@ -107,12 +108,7 @@ void install_mouselook_patches()
             logf("mouselook: code at 0x%08x does not match this build; mouse look disabled", s.addr);
             return;
         }
-    for (const Site &s : kSites) { // call thunk (replaces the 5-byte addss)
-        auto *code = (uint8_t *)(uintptr_t)s.addr;
-        code[0] = 0xE8;
-        int32_t rel = (int32_t)((uintptr_t)s.thunk - (s.addr + 5));
-        memcpy(code + 1, &rel, 4);
-    }
+    for (const Site &s : kSites) codepatch::branch(s.addr, 0xE8, (const void *)s.thunk); // call thunk (replaces the 5-byte addss)
     g_installed = true;
     logf("mouselook: view angles take mouse input directly (FUN_001bd3f0); weapon sway follows it (0x1ECF76)");
 }

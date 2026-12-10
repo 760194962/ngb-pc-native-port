@@ -60,6 +60,7 @@ add_library(blackrt SHARED
   src/games/black/input/autoaim.cpp
   src/games/black/input/bindings.cpp
   ../shared/keynames.cpp
+  ../shared/sha256.cpp
   src/input/padkeys.cpp
   src/input/mouse.cpp
   src/games/black/input/movies.cpp
@@ -190,12 +191,13 @@ ngb_game_program(ng04 2 "Ninja Gaiden" "Ninja Gaiden (2004)")
 
 # The launcher (project/docs/08): installs and starts the game, display / graphics card / controls / saves.
 add_executable(launcher WIN32 ../launcher/src/main.cpp ../launcher/src/strings.cpp ../launcher/src/install.cpp
-  ../launcher/src/saves.cpp ../launcher/src/keys.cpp ../shared/keynames.cpp
+  ../launcher/src/saves.cpp ../launcher/src/keys.cpp ../shared/keynames.cpp ../shared/sha256.cpp
   ../launcher/src/launcher.rc)
 target_include_directories(launcher PRIVATE ../shared) # known_xbes.inc, padlayout.h, keynames: what the loader reads too
 # Tests of the code the loader and the launcher share, run by every build (a failure fails it; docs/34): the key names
 # and the layout (tests/shared_tests.cpp). Not packed.
-add_executable(shared_tests ../tests/shared_tests.cpp ../shared/keynames.cpp)
+add_executable(shared_tests ../tests/shared_tests.cpp ../shared/keynames.cpp ../shared/sha256.cpp)
+target_link_libraries(shared_tests PRIVATE bcrypt)
 target_include_directories(shared_tests PRIVATE ../shared)
 target_compile_options(shared_tests PRIVATE /W3 /utf-8 /EHsc)
 add_custom_command(TARGET shared_tests POST_BUILD COMMAND shared_tests COMMENT "shared tests")

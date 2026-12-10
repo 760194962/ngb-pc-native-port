@@ -6,6 +6,7 @@
 // which measures raw `rdtsc` against QueryPerformanceCounter) then calibrates itself correctly.
 #include "games/black/timing.h"
 
+#include "code_patch.h"
 #include "common.h"
 
 #include <cmath>
@@ -90,9 +91,7 @@ bool patch(const Patch &p)
         logf("timing: %s at 0x%08x does not match this build; not patched", p.what, p.addr);
         return false;
     }
-    code[0] = 0xE9;
-    int32_t rel = (int32_t)((uintptr_t)p.target - (p.addr + 5));
-    memcpy(code + 1, &rel, 4);
+    codepatch::branch(p.addr, 0xE9, p.target);
     return true;
 }
 
@@ -157,13 +156,7 @@ bool install_refire_patches()
             logf("timing: weapon refire site 0x%08x does not match this build", s.addr);
             return false;
         }
-    for (const Site &s : sites) { // call thunk; nop (the 6-byte store it replaces)
-        auto *code = (uint8_t *)(uintptr_t)s.addr;
-        code[0] = 0xE8;
-        int32_t rel = (int32_t)((uintptr_t)s.thunk - (s.addr + 5));
-        memcpy(code + 1, &rel, 4);
-        code[5] = 0x90;
-    }
+    for (const Site &s : sites) codepatch::branch(s.addr, 0xE8, (const void *)s.thunk, 6); // call thunk; nop (the 6-byte store)
     return true;
 }
 
@@ -181,17 +174,16 @@ bool install_60fps_patches()
             logf("timing: 60 fps patch site 0x%08x does not match this build; staying at 30 fps", o.insn);
             return false;
         }
-    for (const Operand &o : ops) *(uint32_t *)(uintptr_t)o.at = o.old_value == 0x21 ? 16u : frame;
+    for (const Operand &o : ops) codepatch::put_u32(o.at, o.old_value == 0x21 ? 16u : frame);
     bool refire = install_refire_patches();
     // Reload blur (the post-process controller at *0x2D1990 + 0x830A0, mode 1): its hold time is set at
     // 0x17B314 to reload-animation length [anim+0x1C] (in 30 fps animation frames) * frame time (game
     // +0x2013C, = 1/60 now) * 0.5 - c, so it halved at 60 fps and the blur cleared early. Use 1/30 there.
     static const uint8_t blur_expect[8] = {0xF3, 0x0F, 0x59, 0x82, 0x3C, 0x01, 0x02, 0x00}; // mulss xmm0, [edx+0x2013C]
-    auto *blur = (uint8_t *)(uintptr_t)0x0017B314;
-    if (!memcmp(blur, blur_expect, 8)) {
-        blur[3] = 0x05; // mulss xmm0, [disp32]
-        uint32_t a = (uint32_t)(uintptr_t)&g_frame_30;
-        memcpy(blur + 4, &a, 4);
+    if (codepatch::is(0x0017B314, blur_expect, 8)) {
+        const uint8_t modrm = 0x05; // mulss xmm0, [disp32]
+        codepatch::put(0x0017B314 + 3, &modrm, 1);
+        codepatch::put_u32(0x0017B314 + 4, (uint32_t)(uintptr_t)&g_frame_30);
     } else {
         logf("timing: reload blur site 0x0017B314 does not match this build");
     }

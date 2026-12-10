@@ -19,6 +19,7 @@
 // The muzzle flash is not on the gun in the original either: it sits on the aim line near the screen centre.
 #include "games/black/fov.h"
 
+#include "code_patch.h"
 #include "common.h"
 
 #include <algorithm>
@@ -83,14 +84,13 @@ void install_fov_patch()
             return;
         }
     uint32_t target = (uint32_t)(uintptr_t)&g_fov_deg;
-    for (const Site &s : kSites) memcpy((void *)(uintptr_t)(s.addr + 4), &target, 4); // the load's address operand
+    for (const Site &s : kSites) codepatch::put_u32(s.addr + 4, target); // the load's address operand
     for (uint32_t at : kViewmodelCalls) {
         auto *call = (uint8_t *)(uintptr_t)at;
         int32_t rel;
         memcpy(&rel, call + 1, 4);
         if (call[0] == 0xE8 && at + 5 + rel == g_fov_viewmodel_list) {
-            rel = (int32_t)((uintptr_t)&viewmodel_thunk - (at + 5));
-            memcpy(call + 1, &rel, 4);
+            codepatch::branch(at, 0xE8, (const void *)&viewmodel_thunk);
         } else {
             logf("fov: the first-person list call at 0x%08x does not match; the gun follows the FOV there", at);
         }

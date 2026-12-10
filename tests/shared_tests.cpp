@@ -2,7 +2,8 @@
 // failure fails the build. docs/34 §3.
 //   key names: every key the settings file can hold spelled and read back as itself, every spelling read case-blind,
 //   "none" and nothing as no key; the layout: every input named once, no default key on two inputs, every default key
-//   spelled by name (not 0xNN).
+//   spelled by name (not 0xNN); SHA-256: the standard's test vectors (FIPS 180-2: "abc", the empty message) and a
+//   file, as the known builds are told by it.
 #include <windows.h>
 
 #include <cstdio>
@@ -12,6 +13,7 @@
 
 #include "keynames.h"
 #include "padlayout.h"
+#include "sha256.h"
 
 static int g_failed;
 
@@ -56,6 +58,20 @@ int main()
         }
         if (!padlayout::kDefaults[i][0]) fail("an input without a default key", padlayout::kIni[i]);
     }
+
+    // SHA-256
+    if (sha256_hex("abc", 3) != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") fail("sha256", "abc");
+    if (sha256_hex("", 0) != "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") fail("sha256", "empty");
+    wchar_t dir[MAX_PATH], path[MAX_PATH];
+    GetTempPathW(MAX_PATH, dir);
+    GetTempFileNameW(dir, L"sha", 0, path);
+    if (FILE *f = _wfopen(path, L"wb")) {
+        fwrite("abc", 1, 3, f);
+        fclose(f);
+    }
+    if (sha256_file(path) != sha256_hex("abc", 3)) fail("sha256", "a file");
+    DeleteFileW(path);
+    if (!sha256_file(L"").empty()) fail("sha256", "no file");
 
     if (g_failed) {
         printf("shared_tests: %d failed\n", g_failed);

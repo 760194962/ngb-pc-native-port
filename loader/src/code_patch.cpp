@@ -43,8 +43,10 @@ void branch(uint32_t at, uint8_t op, const void *to, uint32_t len)
     b[0] = op;
     int32_t rel = (int32_t)((uintptr_t)to - (at + 5));
     memcpy(b + 1, &rel, 4);
-    for (uint32_t i = 5; i < len && i < sizeof b; i++) b[i] = 0x90;
-    put(at, b, len < sizeof b ? len : sizeof b);
+    if (len < 5) len = 5; // the branch itself
+    if (len > sizeof b) len = sizeof b;
+    for (uint32_t i = 5; i < len; i++) b[i] = 0x90;
+    put(at, b, len);
 }
 
 uint32_t moved_entry(uint32_t at, uint32_t len)
