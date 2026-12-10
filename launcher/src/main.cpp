@@ -871,15 +871,29 @@ void switch_module(int m)
     g.help = 0;
 }
 
+// The title update on the 2004 hard disk by whose it is (install.cpp DlcStatus): the US disc's 1.06, the European 1.14
+Str update_label()
+{
+    switch (g.dlc.update_for) {
+    case install::Edition::Ng04: return Str::DlcUpdate;
+    case install::Edition::Ng04Europe: return Str::DlcUpdateEu;
+    default: return Str::DlcUpdateUnknown;
+    }
+}
+
+// Whether that update is not the installed disc's (the disc does not run it: the loader's title_update.h)
+bool update_not_ours() { return g.dlc.update && g.dlc.update_for != g.game_edition && install::is_ng04(g.game_edition); }
+
 // Ninja Gaiden 2004: the Hurricane Packs' installer content onto the Xbox hard disk (install.cpp install_dlc)
 void install_dlc_now()
 {
     std::wstring err;
     HCURSOR old = SetCursor(LoadCursorW(nullptr, IDC_WAIT));
-    bool ok = install::install_dlc(g.dlc_dir, save_hdd(), &err);
+    bool update = false;
+    bool ok = install::install_dlc(g.dlc_dir, save_hdd(), g.game_edition, &update, &err);
     SetCursor(old);
     g.dlc_read = false;
-    g.dlc_result = ok ? std::wstring(S(Str::DlcDone)) : std::wstring(S(Str::DlcFailed)) + err;
+    g.dlc_result = !ok ? std::wstring(S(Str::DlcFailed)) + err : std::wstring(S(update ? Str::DlcDone : Str::DlcDonePacksOnly));
     g.dlc_bad = !ok;
 }
 
@@ -2148,16 +2162,17 @@ struct Painter {
         else {
             const wchar_t *sep = g_lang == Lang::Zh ? L"\x3001" : L", ";
             st = S(Str::DlcHave);
-            if (g.dlc.update) st += S(Str::DlcUpdate);
+            if (g.dlc.update) st += std::wstring(S(update_label())) + (update_not_ours() ? S(Str::DlcUpdateNotOurs) : L"");
             if (g.dlc.pack1) st += std::wstring(g.dlc.update ? sep : L"") + S(Str::DlcPack1);
             if (g.dlc.pack2) st += std::wstring(g.dlc.update || g.dlc.pack1 ? sep : L"") + S(Str::DlcPack2);
         }
+        // two lines at most (the update's name and whose it is, the packs)
         text(st, {c3.left + 296, y3, c3.right - 186, y3 + 36}, 13, g.dlc_bad ? kBlood : have_dlc ? kGold : kAsh, 1.0f,
-             DWRITE_FONT_WEIGHT_NORMAL, nullptr, DWRITE_TEXT_ALIGNMENT_LEADING, 0.0f, true);
+             DWRITE_FONT_WEIGHT_NORMAL, nullptr, DWRITE_TEXT_ALIGNMENT_LEADING, 0.0f, false);
         // what is installed, to uninstall one (a confirmation first): the update, the packs, what the game downloaded
         std::vector<ListRow> rows;
         for (const install::ContentItem &c : g.content)
-            rows.push_back({c.id == L"$u" ? std::wstring(S(Str::DlcUpdate)) : c.name, L"", content_size_text(c.bytes)});
+            rows.push_back({c.id == L"$u" ? std::wstring(S(update_label())) : c.name, L"", content_size_text(c.bytes)});
         if (rows.empty()) rows.push_back({S(Str::UninstallNone), L"", L"", 0, true});
         wchar_t count[32];
         swprintf(count, 32, S(Str::UninstallCount), (int)g.content.size());
@@ -2166,7 +2181,7 @@ struct Painter {
                       if (row < 0 || row >= (int)g.content.size()) return;
                       const install::ContentItem &c = g.content[row];
                       g.uninstall_id = c.id;
-                      g.uninstall_name = c.id == L"$u" ? std::wstring(S(Str::DlcUpdate)) : c.name;
+                      g.uninstall_name = c.id == L"$u" ? std::wstring(S(update_label())) : c.name;
                       g.uninstall_size = content_size_text(c.bytes);
                       g.ask = kAskUninstall;
                   });
@@ -3824,10 +3839,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
                             : !wcscmp(v, L"uninstall") ? kHitUninstall
                                                     : kHitResList;
         }
-        if (!wcscmp(argv[i], L"--show-help") && i + 1 < argc) // with --snap: open a "?" panel (image | installed | register | 0..12 a setting's)
+        if (!wcscmp(argv[i], L"--show-help") && i + 1 < argc) // with --snap: open a "?" panel (image | installed | register | dlc | 0..27 a setting's)
             g.help = !wcscmp(argv[i + 1], L"image")       ? kHitHelpImage
                      : !wcscmp(argv[i + 1], L"installed") ? kHitHelpInstalled
                      : !wcscmp(argv[i + 1], L"register")  ? kHitHelpRegister
+                     : !wcscmp(argv[i + 1], L"dlc")       ? kHitHelpDlc
                                                           : kHitHelpSet + _wtoi(argv[i + 1]);
         if (!wcscmp(argv[i], L"--game") && i + 1 < argc) { // with --snap: this game folder
             g.game = std::wstring(argv[i + 1]) + L"\\default.xbe";

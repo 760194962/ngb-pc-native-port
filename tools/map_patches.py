@@ -3,9 +3,10 @@ carried over by matching code (build_map.Mapper) and checked against the other b
 checks them when it installs (the instructions it replaces, the calls' targets, the data its instructions name).
 Prints the new sets in patch_sites.h's form; a value that cannot be found or does not check is reported, never guessed.
 
-Usage: python -I tools/map_patches.py <work dir> <from: x21 | ng04disc> <other xbe> <other functions.csv> <suffix>
+Usage: python -I tools/map_patches.py <work dir> <from: x21 | ng04disc | ng04tu> <other xbe> <other functions.csv> <suffix>
   x21       Ninja Gaiden Black's US code (kNgbExitMenuUs, kLiveBoxesNgbUs), from x2.1's program
   ng04disc  Ninja Gaiden (2004)'s US disc 1.02.04 (kNg04ExitMenuDisc, kLiveBoxesNg04Disc)
+  ng04tu    Ninja Gaiden (2004)'s US title update 1.06.04 (kNg04ExitMenuTu, kLiveBoxesNg04Tu)
   suffix    the new sets' name ending (kNgbExitMenu<suffix>, ...)
 Output holds addresses only, no game code.
 """
@@ -25,6 +26,8 @@ SOURCES = {
                 exit_menu=('NgbExitMenuSites', 'kNgbExitMenuUs'), live='kLiveBoxesNgbUs'),
     'ng04disc': dict(xbe=os.path.join(work, 'ng04', 'disc_default.xbe'), csv=os.path.join(work, 'functions_NG04DISC.csv'),
                      exit_menu=('Ng04ExitMenuSites', 'kNg04ExitMenuDisc'), live='kLiveBoxesNg04Disc'),
+    'ng04tu': dict(xbe=os.path.join(work, 'ng04', 'tu_default.xbe'), csv=os.path.join(work, 'functions_NG04TU.csv'),
+                   exit_menu=('Ng04ExitMenuSites', 'kNg04ExitMenuTu'), live='kLiveBoxesNg04Tu'),
 }
 src = SOURCES[source]
 mp = build_map.Mapper(src['xbe'], src['csv'], xbe2, csv2)
@@ -233,14 +236,14 @@ def value(v, nv, f):
     return ('0x%08X' % nv) if nv else 'MISSING'
 
 
-base = re.sub(r'(Us|Disc)$', '', name)
+base = re.sub(r'(Us|Disc|Tu)$', '', name)
 print('\n// carried over from %s by tools/map_patches.py' % name)
 print('inline const %s %s%s = {' % (kind, base, suffix))
 for f, v in sets[name]:
     note = ': ' + entry_text if f == 'input_entry' and kind == 'NgbExitMenuSites' and entry_text else ''
     print('    %s, // %s%s' % (value(v, new.get(f), f), f, note))
 print('};')
-print('inline const LiveBoxJump %s%s[kLiveBoxJumps] = {' % (re.sub(r'(Us|Disc)$', '', src['live']), suffix))
+print('inline const LiveBoxJump %s%s[kLiveBoxJumps] = {' % (re.sub(r'(Us|Disc|Tu)$', '', src['live']), suffix))
 for i in range(0, len(jumps), 3):
     print('    ' + ' '.join('{%s, %s},' % tuple(('0x%08X' % x) if x else 'MISSING' for x in j) for j in jumps[i:i + 3]))
 print('};')

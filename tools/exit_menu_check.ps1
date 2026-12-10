@@ -2,16 +2,17 @@
 # is driven by scripted presses from an empty hard disk to its menu, down to the last row, Ⓐ (the box opens), Ⓑ (it
 # closes), Ⓐ, Ⓐ: the log must show the box asked twice, closed once and the exit, and the program end with code 0.
 # A build without the row (its log says so) is listed as such, not failed. -Shots keeps the pictures of each run.
-#   tools\exit_menu_check.ps1 -Bin <folder of the programs> -Games <folder> [-Ng04UpdateHdd <hdd>] [-Shots <folder>]
+#   tools\exit_menu_check.ps1 -Bin <folder of the programs> -Games <folder> [-Ng04UpdateHdd <hdd>[,<hdd>]] [-Shots <folder>]
 # Timing (2026-12-09, --skip-videos): Black's title takes presses from about 60 s; 2004's title from about 100 s and
 # only after the pad was used once (a press before START), and it goes back to its movie if left alone for long.
-param([Parameter(Mandatory = $true)][string]$Bin, [Parameter(Mandatory = $true)][string]$Games, [string]$Ng04UpdateHdd,
+param([Parameter(Mandatory = $true)][string]$Bin, [Parameter(Mandatory = $true)][string]$Games, [string[]]$Ng04UpdateHdd,
       [string]$Shots)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $Bin = (Resolve-Path $Bin).Path
 $Games = (Resolve-Path $Games).Path
-if ($Ng04UpdateHdd) { $Ng04UpdateHdd = (Resolve-Path $Ng04UpdateHdd).Path }
+$Ng04UpdateHdd = @($Ng04UpdateHdd | Where-Object { $_ } | ForEach-Object { (Resolve-Path $_).Path })
+. "$PSScriptRoot\ng04_updates.ps1"
 
 function Downs([double]$from) { (0..7 | ForEach-Object { "$($from + $_ * 0.6)s:down" }) -join ',' }
 $scripts = @{
@@ -27,8 +28,8 @@ foreach ($dir in Get-ChildItem -LiteralPath $Games -Directory | Sort-Object Name
     $cert = [BitConverter]::ToUInt32($b, 0x118) - [BitConverter]::ToUInt32($b, 0x104)
     $ng04 = [BitConverter]::ToUInt32($b, [int]$cert + 8) -eq 0x54430003
     $runs += @{ name = $dir.Name; xbe = $x; s = $scripts[$(if ($ng04) { 'ng04' } else { 'black' })]; hdd = '' }
-    if ($ng04 -and $Ng04UpdateHdd -and [BitConverter]::ToUInt32($b, [int]$cert + 0xAC) -eq 0x10204) {
-        $runs += @{ name = "$($dir.Name) title update"; xbe = $x; s = $scripts.ng04; hdd = $Ng04UpdateHdd }
+    foreach ($uh in $(if ($ng04) { Get-Ng04UpdateHdds $b $Ng04UpdateHdd })) {
+        $runs += @{ name = "$($dir.Name) title update"; xbe = $x; s = $scripts.ng04; hdd = $uh }
     }
 }
 $work = "$root\dist\_exit_menu_work"

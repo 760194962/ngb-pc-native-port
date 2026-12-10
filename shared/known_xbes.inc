@@ -6,8 +6,9 @@
 //     file      the program's file name on the disc
 //     editions  the launcher's editions it belongs to (install.cpp, a mask of E_*): the main program's is its edition
 //     need      Main: default.xbe, tells the edition; Bundled: must be there beside it; Other: known to the loader only
-//               (the downloader and updater, the dashboard, BLACK); TitleUpdate: Ninja Gaiden 2004's title update on the
-//               hard disk (the launcher's DLC page checks it)
+//               (the downloader and updater, the dashboard, BLACK); TitleUpdate: a title update's program on the hard
+//               disk (TDATA\<title>\$u), which the loader runs instead of the disc's program of that name when it is newer
+//               (loader main.cpp); the launcher's DLC page checks 2004's default.xbe
 //     profile   the loader's BuildProfile (the same profile for builds that differ only outside the code: certificates,
 //               signatures, a patched start-up byte)
 // A token used in only one column is seen by only one program: the launcher's expansion leaves profile out and the
@@ -53,12 +54,21 @@ X("1023bafc5362928eee2a6429c86dcb5bb91c3aa03e58392e81f3def6ad4d56c8", "update.xb
 // signed for it (code byte for byte the same); its two SNES programs are builds of their own
 X("a43a7fa7af24a1e1fb4d3e81be3a3bd7f2630d44b66a1a407907d31a075824a1", "default.xbe", E_NG04EU, Main, kProfileNg04Europe)
 X("0d86cdfa5299528fc5f33b3b7a5be71ed4e278f0e0dab0104cbdcd439d2cd2f2", "downloader.xbe", E_NG04EU, Other, kProfileNg04Downloader)
+// the same two as signed (the XDK start-up check's byte as it was: default.xbe 0x2FC3D0, downloader.xbe 0xD895, 0x7D where
+// the disc files above have 0xEB; worked out from them, 2026-12-10, as the US disc's Redump files are)
+X("369edf728cf4f5ae850d42918af82530548359936bc1e3ef8d1646b52a8e0179", "default.xbe", E_NG04EU, Main, kProfileNg04Europe)
+X("aa7fd76792a9b69d1fedda63ab9d1f9a452fd3f5f6e152e81b7d28b53fd5abb6", "downloader.xbe", E_NG04EU, Other, kProfileNg04Downloader)
 X("20f918ff8bda5f3422cf3ab213ad1190efd2d840dedf2bd6e9ac2e775bfb9204", "update.xbe", E_NG04EU, Other, kProfileNg04Updater)
 X("ed90f512d9c5e8d53f1fc5e5217134a710eedba96e59319e6cd3509fb75a1528", "NinjaTomoe.xbe", E_NG04EU, Bundled, kProfileNg04EuTomoe)
 X("1c8c4ed63b343da44fbdd962cee2ec21e72818f03065fb7dd5575778de7fdf74", "NinjaTrilogy.xbe", E_NG04EU, Bundled, kProfileNg04EuTrilogy)
 // the title update 1.06.04 (TDATA\54430003\$u on the hard disk: the game program runs it instead of the disc's)
 X("86475ba502c0e7f147334b167041c3fd310f8fb34f9e77b0ee6e6866e0764ee3", "default.xbe", E_NG04, TitleUpdate, kProfileNg04Tu)
-X("a99574a8ac0d17702b20e4e5821372ab964cfdbecdaee6d4863f296d924b2e92", "downloader.xbe", E_NG04, Other, kProfileNg04DownloaderTu)
+X("a99574a8ac0d17702b20e4e5821372ab964cfdbecdaee6d4863f296d924b2e92", "downloader.xbe", E_NG04, TitleUpdate, kProfileNg04DownloaderTu)
+// the European disc's title update 1.14.05 (Insignia, 2026-12-10): its own build of the game, and the US update's
+// downloader signed for it (every section the same)
+X("9d0602d50c1571ea3fb4b96157f5927122642d308183d25bc83479181a3240b4", "default.xbe", E_NG04EU, TitleUpdate, kProfileNg04EuTu)
+X("ebd768a087dc14afa696ab81072163ffa84398baa2a85d7ad91aa6907f213a99", "downloader.xbe", E_NG04EU, TitleUpdate, kProfileNg04DownloaderTu)
+
 
 // ---- not a game of the launcher's
 X("df2739c372d254a90aeeccf5971d12097f22d89fbb90db021fda96dd4deb68f6", "default.xbe", 0, Other, kProfileBlack) // BLACK (Criterion), black-pc's

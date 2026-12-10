@@ -126,7 +126,7 @@
 
 Redump 的「Ninja Gaiden (USA, Asia) (En,Ja)」也支持：同一个 1.02.04，只是各程序里 XDK 启动检查处的 1 个字节保持签名时的原样（上表那套在这里被改成了跳过检查）。它的 `default.xbe` 是 `86c23d787ecf9f6400b9378544a49b62cfdd478dc04d6ef01ceed2a6429e84c0`，下载程序、三部曲、更新程序也各有对应的一份；联网更新到 1.06 同样可用。
 
-欧版光盘 1.10.05（Redump「Ninja Gaiden (Europe, Australia) (En,Fr,De,Es,It)」）也支持：`default.xbe` 是 `a43a7fa7af24a1e1fb4d3e81be3a3bd7f2630d44b66a1a407907d31a075824a1`，附带的 SFC 三部曲 `NinjaTomoe.xbe` / `NinjaTrilogy.xbe` 是它自己的一份（`ed90f512…` / `1c8c4ed6…`），都能运行。标题菜单的 EXIT GAME 在欧版上同样有，Xbox Live 对话框的 Ⓐ 取消也装上了（按代码核对，还没联网实测）；飓风包附带的 1.06 更新是美版光盘的更新，欧版光盘不会换成它（和原机一样），欧版上的飓风包没有测过。
+欧版光盘 1.10.05（Redump「Ninja Gaiden (Europe, Australia) (En,Fr,De,Es,It)」）也支持：`default.xbe` 是 `a43a7fa7af24a1e1fb4d3e81be3a3bd7f2630d44b66a1a407907d31a075824a1`，附带的 SFC 三部曲 `NinjaTomoe.xbe` / `NinjaTrilogy.xbe` 是它自己的一份（`ed90f512…` / `1c8c4ed6…`），都能运行。标题菜单的 EXIT GAME 在欧版上同样有，Xbox Live 对话框的 Ⓐ 取消也装上了（按代码核对，还没联网实测）。欧版有自己的更新 1.14.05：联网开始游戏时游戏会自己从 Insignia 下载并安装（和原机一样），之后自动运行它；飓风包可以在锦标赛的「NEW NOTICE!」里联网下载（2026-12-10 实测：更新、下载、进游戏都正常）。飓风包安装包里的 1.06 更新是美版光盘的，启动器给欧版安装时只装飓风包内容，不装它。
 
 - **飓风包**：启动器「安装」页的飓风包卡片选择安装包文件夹（「Ninja Gaiden DLC Installer」），一键装到游戏硬盘；装好后
   开始游戏就是 1.06 更新版。同一张卡片的「卸载内容」列出硬盘上已装的东西（更新 1.06、飓风包 1 / 2、在游戏里下载的通知等），

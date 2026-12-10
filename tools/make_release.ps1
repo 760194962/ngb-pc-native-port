@@ -23,7 +23,7 @@
 # Nothing is zipped before tools\ngb_checks.ps1 has passed on the package's own files (docs/33 stage 0): the launcher's
 # click areas and pages, and each game program on the player's own unpacked games (-NoGames leaves those out, with a
 # warning; never for a release). The iGPU before / after comparison (tools\ab_igpu.ps1) is run by hand before this.
-param([string]$Bin = '', [string]$Config = 'RelWithDebInfo', [string]$GameFolder, [string]$Ng04UpdateHdd, [switch]$NoGames)
+param([string]$Bin = '', [string]$Config = 'RelWithDebInfo', [string]$GameFolder, [string[]]$Ng04UpdateHdd, [switch]$NoGames)
 $ErrorActionPreference = 'Stop'
 if (-not $GameFolder -and -not $NoGames) { throw 'name the unpacked games with -GameFolder <folder>, or say -NoGames to leave the game checks out' }
 

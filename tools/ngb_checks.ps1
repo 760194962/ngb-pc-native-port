@@ -9,15 +9,17 @@
 #   3. each game program on the player's own unpacked games (never in the repository) runs to the timeout from an empty
 #      hard disk: no unimplemented function, no unhandled exception, at least 300 frames, its load meter timing some
 #      Direct3D functions. -Games names the folder holding the installed games, one folder each: every one found is run,
-#      by the program its title ID calls for. -Ng04UpdateHdd: a hard disk folder with 2004's title update installed
-#      (TDATA\54430003\$u), copied for a second run of the US disc 1.02.04. Without -Games, 3 is refused unless -NoGames says so.
+#      by the program its title ID calls for. -Ng04UpdateHdd: hard disk folders (comma-separated) each with a 2004 title
+#      update installed (TDATA\54430003\$u), copied for a second run of each 2004 disc it updates (the loader's rule,
+#      title_update.h: the same region, newer; the US 1.06.04, the European 1.14.05). Without -Games, 3 is refused unless
+#      -NoGames says so.
 #      Each run's setup lines (build, tables, patches, hooks) are kept with -SaveGames <folder> and must match those in
 #      -GameBaseline <folder>.
 #      The bundled programs found beside them (shared/known_xbes.inc, need Bundled: Black's arcade game, the SNES trilogy)
 #      run too, for -BundledSeconds, started as their game starts them (a launch data page); no load meter needed there.
 # The games run on the integrated GPU (-Gpu 1, Windows' per-program preference, removed afterwards; 2 = the dedicated one).
 #   tools\ngb_checks.ps1 -Bin <folder of the programs> -Games <folder> [-Ng04UpdateHdd <hdd>] [-NoGames] [-Seconds 40] [-BundledSeconds 20]
-param([Parameter(Mandatory = $true)][string]$Bin, [string]$Games, [string]$Ng04UpdateHdd, [switch]$NoGames, [int]$Seconds = 40,
+param([Parameter(Mandatory = $true)][string]$Bin, [string]$Games, [string[]]$Ng04UpdateHdd, [switch]$NoGames, [int]$Seconds = 40,
       [int]$BundledSeconds = 20,
       [int]$Gpu = 1, [string]$LauncherBaseline, [string]$SaveLauncher, [switch]$LauncherFull,
       [string]$SaveGames, [string]$GameBaseline)
@@ -26,7 +28,8 @@ $root = Split-Path -Parent $PSScriptRoot
 $Bin = (Resolve-Path -LiteralPath $Bin).Path
 # the games run from another folder: every path made absolute here
 if ($Games) { $Games = (Resolve-Path -LiteralPath $Games).Path }
-if ($Ng04UpdateHdd) { $Ng04UpdateHdd = (Resolve-Path -LiteralPath $Ng04UpdateHdd).Path }
+$Ng04UpdateHdd = @($Ng04UpdateHdd | Where-Object { $_ } | ForEach-Object { (Resolve-Path -LiteralPath $_).Path })
+. "$PSScriptRoot\ng04_updates.ps1"
 if ($LauncherBaseline) { $LauncherBaseline = (Resolve-Path -LiteralPath $LauncherBaseline).Path }
 if ($GameBaseline) { $GameBaseline = (Resolve-Path -LiteralPath $GameBaseline).Path }
 if ($SaveGames) { $SaveGames = [IO.Path]::GetFullPath((Join-Path (Get-Location).Path $SaveGames)) }
@@ -66,7 +69,7 @@ try {
     $shots = [System.Collections.Generic.List[object]]::new()
     foreach ($p in 0..8) { $shots.Add(@("p$p", @("$p"))) }
     if ($LauncherFull) {
-        foreach ($h in @('image', 'installed', 'register') + (0..27 | ForEach-Object { "$_" })) { $shots.Add(@("help-$h", @('--show-help', $h, '0'))) }
+        foreach ($h in @('image', 'installed', 'register', 'dlc') + (0..27 | ForEach-Object { "$_" })) { $shots.Add(@("help-$h", @('--show-help', $h, '0'))) }
         foreach ($a in 1..14) { $shots.Add(@("ask-$a", @('--show-ask', "$a", '0'))) }
         foreach ($list in 'gpu', 'mode', 'aspect', 'window', 'shadow', 'aniso', 'aa', 'language', 'res', 'uninstall', 'padmap0') {
             foreach ($p in 1..4) { $shots.Add(@("list-$list-p$p", @('--tab', '1', '--show-list', $list, "$p"))) }
@@ -138,8 +141,12 @@ try {
             $ng04 = [BitConverter]::ToUInt32($b, [int]$cert + 8) -eq 0x54430003
             $exe = if ($ng04) { 'Ninja Gaiden.exe' } else { 'Ninja Gaiden Black.exe' }
             $runs += @{ exe = $exe; xbe = "$($dir.Name)\default.xbe"; name = $dir.Name; hdd = '' }
-            # the title update runs instead of the US disc's 1.02.04 only (loader main.cpp; the certificate's version, +0xAC)
-            if ($ng04 -and $Ng04UpdateHdd -and [BitConverter]::ToUInt32($b, [int]$cert + 0xAC) -eq 0x10204) { $runs += @{ exe = $exe; xbe = "$($dir.Name)\default.xbe"; name = "$($dir.Name) title update"; hdd = $Ng04UpdateHdd } }
+            # with each title update it takes (tools\ng04_updates.ps1, the loader's rule)
+            if ($ng04) {
+                foreach ($uh in Get-Ng04UpdateHdds $b $Ng04UpdateHdd) {
+                    $runs += @{ exe = $exe; xbe = "$($dir.Name)\default.xbe"; name = "$($dir.Name) title update"; hdd = $uh }
+                }
+            }
             foreach ($f in Get-ChildItem -LiteralPath $dir.FullName -File -Filter *.xbe | Sort-Object Name) {
                 $h = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLower()
                 if (-not $bundled.ContainsKey($h)) { continue }

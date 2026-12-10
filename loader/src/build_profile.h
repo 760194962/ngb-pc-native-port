@@ -286,6 +286,24 @@ inline const BuildProfile kProfileNg04Europe = {
     &kLoadMeterNg04Eu, 0x003F89B4, &kWide2DNg04Eu, &kPatchSitesNg04Eu,
 };
 
+// Ninja Gaiden 2004's European disc's title update 1.14.05 (Insignia, 2026-12-10; TDATA\54430003\$u\default.xbe, built
+// 2004-09-12 as the US update 1.06.04): run instead of the European disc 1.10.05 (main.cpp). Every section moved against
+// the US update's (.text 0x25A0 longer), so its tables come from x2.1's by code matching as the others' ("NG04EUTU": the
+// same entries as NG04TU's) and the addresses below are the US update's carried over by tools/map_profile.py ng04tu and
+// checked (rdtsc sites 0F 31, init tables the paired functions, 16/9 and the gamepad descriptor the same bytes, the menus'
+// 2D routine 234 bytes in both). Its patch sites: kPatchSitesNg04EuTu (games/patch_sites.h, tools/map_patches.py ng04tu).
+inline const uint32_t kNg04EuTuRdtscSites[] = {0x00300A5F, 0x00300AC1, 0x00301FE0, 0x003021FA, 0x003024EE, 0x00363A14};
+inline constexpr LoadMeter kLoadMeterNg04EuTu = {0x00E22A80, 0x00E22A90, 0x00E22A98, 0x00301FE0};
+inline constexpr Wide2D kWide2DNg04EuTu = {0x003115DC, 0x00137B36, 0x002139A0, 0x00213A8A};
+inline const BuildProfile kProfileNg04EuTu = {
+    "NINJA GAIDEN (2004) PAL title update 1.14.05 (Europe, Australia)",
+    0x54430003, 42, Game::NinjaGaiden2004, Program::Main,
+    {{0x40F820, 0x40F82C}, {0x40F830, 0x40F87C}, {0x40F880, 0x40F898}},
+    {"D3D", "DSOUND", "XPP", nullptr},
+    0x003C27D4, 0x0031D517, 0x004666DC, kNg04EuTuRdtscSites, 6, 0x00363A14, "NG04EUTU", L"Ninja Gaiden", false,
+    &kLoadMeterNg04EuTu, 0x0040DE7C, &kWide2DNg04EuTu, &kPatchSitesNg04EuTu,
+};
+
 // Ninja Gaiden 2004's European disc's SNES trilogy programs (Japanese, US): builds of their own (2004-03-09), the two the
 // same code but for 1801 bytes, with the same tables at the same addresses (tools/gen_aux_tables.py "NG04EUTomoe", by
 // name: as many entries as x2.1's NinjaFCJ, each at its address + 0x80). Initializer tables and the gamepad descriptor at
@@ -342,7 +360,7 @@ inline const BuildProfile kProfileNg04Downloader = {
 // The title update's downloader.xbe (1.06.04, TDATA\54430003\$u): the disc's with one byte of .text changed (0x1D895
 // jmp -> jge) and a new certificate; everything above holds. It is the one that runs once the update is installed.
 inline const BuildProfile kProfileNg04DownloaderTu = {
-    "NINJA GAIDEN (2004) title update 1.06.04: downloader.xbe (Xbox Live content downloader)",
+    "NINJA GAIDEN (2004) title update (US 1.06.04, European 1.14.05): downloader.xbe (Xbox Live content downloader)",
     0x54430003, -1, Game::NinjaGaiden2004, Program::Downloader,
     {{0xB6440, 0xB644C}, {0xB6450, 0xB6468}, {0xB646C, 0xB647C}},
     {"D3D", "DSOUND", "XPP", nullptr},
@@ -378,14 +396,28 @@ inline const BuildProfile kProfileXod = {
 
 // Every program the port knows, by SHA-256, and the profile that runs it: shared/known_xbes.inc, the list the launcher
 // reads too (builds that differ only outside the code, as Redump's signed files, share a profile there)
+enum class KnownNeed { Main, Bundled, Other, TitleUpdate }; // known_xbes.inc's need column
 inline const struct {
     const char *sha256;
     const BuildProfile *profile;
+    KnownNeed need;
 } kKnownXbes[] = {
-#define X(sha256, file, editions, need, profile) {sha256, &profile},
+#define X(sha256, file, editions, need, profile) {sha256, &profile, KnownNeed::need},
 #include "known_xbes.inc"
 #undef X
 };
+
+// Whether this SHA-256 is a known title update (a program the console runs from TDATA\<title>\$u instead of the disc's)
+inline bool known_title_update(const char *sha256_hex)
+{
+    auto same = [](const char *a, const char *b) {
+        while (*a && *b && *a == *b) a++, b++;
+        return !*a && !*b;
+    };
+    for (const auto &k : kKnownXbes)
+        if (same(k.sha256, sha256_hex)) return k.need == KnownNeed::TitleUpdate;
+    return false;
+}
 
 // The profile of the program whose SHA-256 (lower-case hex) this is, or nullptr for an unknown build.
 inline const BuildProfile *build_profile_for(const char *sha256_hex)

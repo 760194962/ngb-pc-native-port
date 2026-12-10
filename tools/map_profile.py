@@ -2,9 +2,10 @@
 code (x21_map.CodeMap) and checked against the other build's bytes. Prints each value with how it was found; a value
 that cannot be found or does not check is reported, never guessed (project/docs/13: the European releases).
 
-Usage: python -I tools/map_profile.py <work dir> <from: x21 | ng04disc> <other xbe> <other functions.csv>
+Usage: python -I tools/map_profile.py <work dir> <from: x21 | ng04disc | ng04tu> <other xbe> <other functions.csv>
   x21       Ninja Gaiden Black x2.1 (the US code's addresses: ngb_family in build_profile.h)
   ng04disc  Ninja Gaiden (2004)'s US disc 1.02.04 (kProfileNg04Disc)
+  ng04tu    Ninja Gaiden (2004)'s US title update 1.06.04 (kProfileNg04Tu)
 Output holds addresses only, no game code.
 """
 import os
@@ -32,6 +33,13 @@ SOURCES = {
         load=(0x00DDD1A0, 0x00DDD1B0, 0x00DDD1B8), load_callback=0x002EBB60, aspect=0x003DE74C,
         wide2d=(0x002FB15C, 0x00129A26, 0x002007A0, 0x0020088A),
         init=((0x3E00E0, 0x3E00EC), (0x3E00F0, 0x3E013C), (0x3E0140, 0x3E0158))),
+    'ng04tu': dict(
+        xbe=os.path.join(work, 'ng04', 'tu_default.xbe'), csv=os.path.join(work, 'functions_NG04TU.csv'),
+        switch_to_fiber=0x0031AF77, fiber_tls_index=0x0043EF3C, xdevice_type_gamepad=0x003C0234,
+        rdtsc=(0x002FE53F, 0x002FE5A1, 0x002FFAC0, 0x002FFCDA, 0x002FFFCE, 0x00361474),
+        load=(0x00DFB2A0, 0x00DFB2B0, 0x00DFB2B8), load_callback=0x002FFAC0, aspect=0x003F5284,
+        wide2d=(0x0030F0EC, 0x00137B26, 0x00212410, 0x002124FA),
+        init=((0x3F6C00, 0x3F6C0C), (0x3F6C10, 0x3F6C5C), (0x3F6C60, 0x3F6C78))),
 }
 src = SOURCES[source]
 mp = build_map.Mapper(src['xbe'], src['csv'], xbe2, csv2)

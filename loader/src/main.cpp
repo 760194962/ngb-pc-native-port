@@ -1,4 +1,5 @@
 // blackrt.dll entry: BlackMain is called by black.exe (the address-space stub) and never returns.
+#include "title_update.h"
 #include "sha256.h"
 #include "common.h"
 #include "fiber.h"
@@ -764,28 +765,22 @@ int run(void *reserve, unsigned reserve_size)
     logf("xbe: '%s' title id %08X, base 0x%08x size 0x%x entry 0x%08x, %zu sections, %zu kernel imports", title.c_str(),
          g_xbe.title_id, g_xbe.base, g_xbe.size_of_image, g_xbe.entry, g_xbe.sections.size(), g_xbe.kernel_imports().size());
     std::string hash = sha256_hex(g_xbe.data);
-    // Ninja Gaiden 2004's disc program (1.02.04): on the console, with the title update on the hard disk
-    // (TDATA\54430003\$u, from Xbox Live or the Hurricane Packs' installer) the update runs instead; without it the
-    // disc's own program does (the user, 2026-10-31). The disc stays D: either way. The same for the disc's
-    // downloader.xbe (Xbox Live "NEW NOTICE!"): the update carries a newer one (1.06.04), and Xbox Live (Insignia) turns
-    // the disc's away with "update required" (r755).
-    const BuildProfile *as = build_profile_for(hash.c_str()); // the disc's file or the Redump one (shared/known_xbes.inc)
-    const BuildProfile *disc_prog = as == &kProfileNg04Disc         ? &kProfileNg04Tu
-                                    : as == &kProfileNg04Downloader ? &kProfileNg04DownloaderTu
-                                                                    : nullptr;
-    if (disc_prog) {
-        std::wstring file = g_cfg.xbe_path.substr(g_cfg.xbe_path.find_last_of(L"\\/") + 1);
-        std::wstring tu = host_full_path(g_cfg.hdd_dir) + L"\\Partition1\\TDATA\\54430003\\$u\\" + file;
-        Xbe update;
-        std::string why;
-        if (update.load(tu, why) && build_profile_for(sha256_hex(update.data).c_str()) == disc_prog) {
-            logf("xbe: Ninja Gaiden 2004's disc program 1.02.04; the title update on the hard disk runs instead (%s)", narrow(tu).c_str());
-            g_xbe = std::move(update);
-            g_cfg.xbe_path = tu;
-            hash = sha256_hex(g_xbe.data);
-        } else {
-            logf("xbe: Ninja Gaiden 2004's disc program 1.02.04 runs: no title update 1.06.04 on the hard disk (%s: %s)",
-                 narrow(tu).c_str(), why.empty() ? "another build" : why.c_str());
+    // A title update on the hard disk runs instead of the disc's program, as on the console (title_update.h). Ninja Gaiden
+    // 2004: the US disc 1.02.04's default.xbe and downloader.xbe by update 1.06.04's, the European disc 1.10.05's by its
+    // update 1.14.05's. The update comes from Xbox Live or the Hurricane Packs' installer; without it the disc's own
+    // program runs, and Xbox Live (Insignia) turns the disc's downloader away with "update required" (r755). The disc
+    // stays D: either way.
+    {
+        TitleUpdate tu = title_update_for(g_xbe, g_cfg.xbe_path);
+        const BuildProfile *as = build_profile_for(hash.c_str());
+        if (tu.runs) {
+            logf("xbe: %s %08x; the title update on the hard disk runs instead (%08x, %s)", as->name, g_xbe.version,
+                 tu.xbe.version, narrow(tu.path).c_str());
+            g_xbe = std::move(tu.xbe);
+            g_cfg.xbe_path = tu.path;
+            hash = tu.sha256;
+        } else if (!tu.path.empty()) {
+            logf("xbe: %s %08x runs: the hard disk's %s is %s", as->name, g_xbe.version, narrow(tu.path).c_str(), tu.why.c_str());
         }
     }
     const BuildProfile *profile = build_profile_for(hash.c_str());

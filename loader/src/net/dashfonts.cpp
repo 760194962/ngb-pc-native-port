@@ -401,7 +401,9 @@ bool dash_file_ensure(const std::wstring &image, const std::wstring &partition2,
 
 // The disc's two programs with their one changed byte put back (found against the .text digests of their headers,
 // 2026-11-01; the Redump image "Ninja Gaiden (USA, Japan)" carries the same files): the title updater's patches are
-// made from these bytes (r769: the downloader came out with 0xEB where the update has 0x7D, and the updater gave up)
+// made from these bytes (r769: the downloader came out with 0xEB where the update has 0x7D, and the updater gave up).
+// The European disc 1.10.05's the same (2026-12-10: its update made downloader.xbe from the 0xEB file, then left
+// default.xbe and contentmeta.xbx undone, so the game asked for the update again at every start).
 bool updater_signed_sources(const std::wstring &game_dir, const std::wstring &cache)
 {
     struct Fix {
@@ -415,12 +417,17 @@ bool updater_signed_sources(const std::wstring &game_dir, const std::wstring &ca
          "86c23d787ecf9f6400b9378544a49b62cfdd478dc04d6ef01ceed2a6429e84c0"},
         {L"downloader.xbe", "fcce4a17781b5a84483b821e0e8e39f4b4ea97e6b386cbb206f2b6df887f04ce", 0xD895,
          "3bc7c979bc0f4b641f25a376afbc98e6ec614b2e5080b64feae022d9cce9e573"},
+        {L"default.xbe", "a43a7fa7af24a1e1fb4d3e81be3a3bd7f2630d44b66a1a407907d31a075824a1", 0x2FC3D0,
+         "369edf728cf4f5ae850d42918af82530548359936bc1e3ef8d1646b52a8e0179"},
+        {L"downloader.xbe", "0d86cdfa5299528fc5f33b3b7a5be71ed4e278f0e0dab0104cbdcd439d2cd2f2", 0xD895,
+         "aa7fd76792a9b69d1fedda63ab9d1f9a452fd3f5f6e152e81b7d28b53fd5abb6"},
     };
     int as_signed = 0;
     CreateDirectoryW(cache.c_str(), nullptr);
     int made = 0;
-    for (const Fix &f : fixes) {
-        std::wstring src = game_dir + L"\\" + f.name, dst = cache + L"\\" + f.name;
+    for (const wchar_t *name : {L"default.xbe", L"downloader.xbe"}) {
+        std::wstring src = game_dir + L"\\" + name, dst = cache + L"\\" + name;
+        DeleteFileW(dst.c_str()); // another disc's, from an earlier run: never read in place of this one's
         HANDLE h = CreateFileW(src.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
         if (h == INVALID_HANDLE_VALUE) continue;
         LARGE_INTEGER size = {};
@@ -430,15 +437,19 @@ bool updater_signed_sources(const std::wstring &game_dir, const std::wstring &ca
         bool ok = ReadFile(h, b.data(), (DWORD)b.size(), &got, nullptr) && got == b.size();
         CloseHandle(h);
         std::string sha = ok ? sha256_hex(b) : std::string();
-        if (sha == f.signed_sha256) {
+        // this file's row: the disc's (one byte to put back) or already as signed
+        const Fix *f = nullptr;
+        for (const Fix &x : fixes)
+            if (!wcscmp(x.name, name) && (sha == x.sha256 || sha == x.signed_sha256)) f = &x;
+        if (f && sha == f->signed_sha256) {
             as_signed++;
             continue;
         }
-        if (!ok || sha != f.sha256 || f.offset >= b.size() || b[f.offset] != 0xEB) {
-            logf("updater: %s is not the disc's known file; the update is made from it as it is", narrow(f.name).c_str());
+        if (!f || f->offset >= b.size() || b[f->offset] != 0xEB) {
+            logf("updater: %s is not a disc's known file; the update is made from it as it is", narrow(name).c_str());
             continue;
         }
-        b[f.offset] = 0x7D;
+        b[f->offset] = 0x7D;
         HANDLE o = CreateFileW(dst.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
         DWORD put = 0;
         if (o != INVALID_HANDLE_VALUE && WriteFile(o, b.data(), (DWORD)b.size(), &put, nullptr) && put == b.size()) made++;

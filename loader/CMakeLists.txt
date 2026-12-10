@@ -72,6 +72,7 @@ add_library(blackrt SHARED
   src/game_features.cpp
   src/code_patch.cpp
   src/frame_end.cpp
+  src/title_update.cpp
   src/games/ninja_gaiden/xtex.cpp
   src/perf.cpp
   src/sha1.cpp

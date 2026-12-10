@@ -16,6 +16,7 @@
 #include <atomic>
 #include <intrin.h>
 #include "build_profile.h"
+#include "title_update.h"
 #include "xbe.h"
 #include "xthread.h"
 
@@ -479,6 +480,27 @@ void __stdcall HalReturnToFirmware(uint32_t Routine)
         if (running_program(Program::Updater) && !g_cfg.background) {
             logf("    the title updater is done: its last frame stays 1.5 s");
             Sleep(1500);
+        }
+        // A disc program sent to its title update (TDATA\<title>\$u) when the port does not run that update
+        // (title_update.h: unknown, of another region, not newer) would start again as itself and be sent there again,
+        // without end (2026-12-10: the European disc with its update 1.14.05 before the port knew it): say so and stop.
+        std::string lower = path;
+        for (char &c : lower) c = (char)tolower((unsigned char)c);
+        if (!xbe.empty() && lower.find("\\tdata\\") != std::string::npos && lower.find("$u") != std::string::npos &&
+            !_wcsicmp(host_full_path(xbe).c_str(), host_full_path(g_cfg.xbe_path).c_str())) {
+            Xbe disc;
+            std::string err;
+            TitleUpdate tu;
+            if (disc.load(xbe, err) && !(tu = title_update_for(disc, xbe)).runs) {
+                if (tu.path.empty()) tu.why = "it is not there", tu.path = widen(path);
+                error_box("游戏要运行硬盘上的更新（" + narrow(tu.path) + "），但移植版不运行它：" + tu.why +
+                          "。删掉这个更新（存档文件夹的 Partition1\\TDATA\\" + lower.substr(lower.find("\\tdata\\") + 7, 8) +
+                          "\\$u 文件夹）后再开始游戏，游戏会重新联网更新；或者告诉作者这个版本。\n\n"
+                          "The game asks for the title update on the hard disk (" + narrow(tu.path) + "), which the port does not run: " +
+                          tu.why + ". Delete that update (the $u folder) and start again to update online, or report this build.");
+                request_exit(1, "the game asks for a title update the port does not run");
+                Sleep(INFINITE);
+            }
         }
         if (!xbe.empty() && GetFileAttributesW(xbe.c_str()) != INVALID_FILE_ATTRIBUTES && relaunch(xbe)) {
             request_exit(0, "XLaunchNewImage");

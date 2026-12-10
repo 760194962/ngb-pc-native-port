@@ -168,11 +168,21 @@ bool known_for(const std::wstring &file, const std::string &hash, unsigned bit)
     return false;
 }
 
-// Ninja Gaiden (2004)'s title update 1.06.04 (the list's TitleUpdate)
-bool is_ng04_update(const std::string &hash)
+// The edition a title update's program belongs to (the list's TitleUpdate entry), or Edition::None
+Edition update_edition(const std::string &hash)
 {
     for (const auto &k : kKnown)
-        if (k.need == TitleUpdate && hash == k.sha256) return true;
+        if (k.need == TitleUpdate && hash == k.sha256)
+            for (const auto &e : kEditions)
+                if (k.editions & e.bit) return e.edition;
+    return Edition::None;
+}
+
+// Ninja Gaiden (2004)'s title updates (the list's TitleUpdate); bit: only one of that edition
+bool is_ng04_update(const std::string &hash, unsigned bit = ~0u)
+{
+    for (const auto &k : kKnown)
+        if (k.need == TitleUpdate && hash == k.sha256 && (k.editions & bit)) return true;
     return false;
 }
 
@@ -247,7 +257,8 @@ DlcStatus dlc_status(const std::wstring &hdd)
 {
     DlcStatus st;
     std::wstring t = ng04_tdata(hdd);
-    st.update = is_file(t + L"\\$u\\default.xbe") && is_ng04_update(sha256_file(t + L"\\$u\\default.xbe"));
+    st.update = is_file(t + L"\\$u\\default.xbe");
+    if (st.update) st.update_for = update_edition(sha256_file(t + L"\\$u\\default.xbe"));
     auto pack = [&](const wchar_t *id) {
         std::wstring d = t + L"\\$c\\" + id;
         return is_file(d + L"\\ContentMeta.xbx") && is_file(d + L"\\live00.afs");
@@ -374,8 +385,9 @@ static bool copy_tree(const std::wstring &from, const std::wstring &to, std::wst
     return ok;
 }
 
-bool install_dlc(const std::wstring &src, const std::wstring &hdd, std::wstring *error)
+bool install_dlc(const std::wstring &src, const std::wstring &hdd, Edition edition, bool *update, std::wstring *error)
 {
+    *update = false;
     std::wstring content;
     for (const std::wstring &c : {src + L"\\content", src + L"\\Ninja Gaiden DLC Installer\\content", src})
         if (is_dir(c + L"\\$u") || is_dir(c + L"\\$c")) {
@@ -391,7 +403,10 @@ bool install_dlc(const std::wstring &src, const std::wstring &hdd, std::wstring 
         return false;
     }
     std::wstring t = ng04_tdata(hdd);
-    if (!copy_tree(content + L"\\$u", t + L"\\$u", error)) return false;
+    const auto ed = std::find_if(std::begin(kEditions), std::end(kEditions), [&](const auto &e) { return e.edition == edition; });
+    const bool ours = ed == std::end(kEditions) || is_ng04_update(sha256_file(content + L"\\$u\\default.xbe"), ed->bit);
+    if (ours && !copy_tree(content + L"\\$u", t + L"\\$u", error)) return false;
+    *update = ours;
     if (is_dir(content + L"\\$c") && !copy_tree(content + L"\\$c", t + L"\\$c", error)) return false;
     return true;
 }

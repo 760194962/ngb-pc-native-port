@@ -256,5 +256,34 @@ inline const LiveBoxJump kLiveBoxesNg04Eu[kLiveBoxJumps] = {
 };
 inline const PatchSites kPatchSitesNg04Eu = {nullptr, &kNg04ExitMenuEu, kLiveBoxesNg04Eu};
 
+// the European disc's title update 1.14.05 (built as the US update): tools/map_patches.py ng04tu (2026-12-10), carried
+// over from the US update's sets and checked
+inline const Ng04ExitMenuSites kNg04ExitMenuEuTu = {
+    0x00170180, // append
+    0x0017015C, // ids_write
+    0x00171E44, // select
+    0x00171F0F, // ids_read2
+    0x00171F9C, // select_skip
+    0x00172000, // menu_draw
+    0x00171180, // pad_test
+    0x001D5BC0, // text
+    0x0021DDC0, // box
+    0x001D32A0, // sound
+    0x0020BA80, // sprite
+    0x009AFBF8, // tex_table
+    0x00ECA468, // ids
+    0x00ECBDA0, // p2
+    0x00ECBA01, // count
+    0x00E22DA0, // pad
+    0x00EDE48C, // port
+    0x009CC2BC, // text_on
+    0x000004C5, // tex_count
+};
+inline const LiveBoxJump kLiveBoxesNg04EuTu[kLiveBoxJumps] = {
+    {0x002F06B5, 0x002F07D4}, {0x002F0709, 0x002F073B}, {0x002F62EC, 0x002F6329},
+    {0x002F6588, 0x002F66A2}, {0x002F65B8, 0x002F6604}, {0x002F6671, 0x002F66A2},
+};
+inline const PatchSites kPatchSitesNg04EuTu = {nullptr, &kNg04ExitMenuEuTu, kLiveBoxesNg04EuTu};
+
 // the downloader (the disc's and the update's: the same code; the European disc's too, signed for it)
 inline const PatchSites kPatchSitesNg04Downloader = {nullptr, nullptr, nullptr, true};

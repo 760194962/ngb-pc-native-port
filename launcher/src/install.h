@@ -42,16 +42,21 @@ bool check_game(const std::wstring &dir, std::wstring *detail, Edition *edition 
 // Ninja Gaiden (2004)'s downloadable content on the Xbox hard disk (<hdd>\Partition1\TDATA\54430003): the title update
 // 1.06.04 ($u\default.xbe, the program the game program runs when it is there) and Hurricane Packs 1 and 2
 // ($c\5443000300030002 and ...0003).
+// What the 2004 hard disk holds (TDATA\54430003): the US and the European disc share it (one title ID), the packs ($c)
+// serve both, the title update ($u) is one edition's (the US 1.06.04 or the European 1.14.05; the console keeps one)
 struct DlcStatus {
-    bool update = false;          // the title update, the known build
+    bool update = false;                // a title update in $u (its default.xbe)
+    Edition update_for = Edition::None; // whose (shared/known_xbes.inc); None: a build the port does not know
     bool pack1 = false, pack2 = false;
 };
 DlcStatus dlc_status(const std::wstring &hdd);
 
 // Copies the Hurricane Packs' installer content (its folder "Ninja Gaiden DLC Installer", its "content" folder, or a
-// folder holding $u and $c) into <hdd>\Partition1\TDATA\54430003. The game program signs the packs for the console at
-// start (loader kernel/k_content.cpp). *error: why not.
-bool install_dlc(const std::wstring &src, const std::wstring &hdd, std::wstring *error);
+// folder holding $u and $c) into <hdd>\Partition1\TDATA\54430003. The packs ($c) always; the title update ($u, the
+// US disc's 1.06.04) only for the edition it updates (shared/known_xbes.inc), so it never takes the place of the
+// European disc's own update (Edition::None: as before, the update too). *update: whether the update was copied. The game
+// program signs the packs for the console at start (loader kernel/k_content.cpp). *error: why not.
+bool install_dlc(const std::wstring &src, const std::wstring &hdd, Edition edition, bool *update, std::wstring *error);
 
 // What is installed there, to uninstall: the title update (id "$u", no name: the launcher names it) first, then each
 // content folder of $c (its id, the name its ContentMeta.xbx gives, e.g. "Hurricane 1" or a notice downloaded in the
