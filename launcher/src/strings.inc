@@ -79,8 +79,8 @@ X(Cancel, L"取消",
   L"Cancel")
 X(Installing, L"正在安装 %d / %d",
   L"Installing %d / %d") // %d / %d files
-X(InstallDone, L"安装完成，已核对 default.xbe 与 4 个附带程序。",
-  L"Installed; default.xbe and the 4 bundled programs check out.")
+X(InstallDone, L"安装完成，写入的文件核对无误。",
+  L"Installed; the written files check out.") // which build: the game folder's line below
 X(InstallFailed, L"安装失败：",
   L"Install failed: ")
 X(InstallCancelled, L"已取消安装。",
@@ -105,8 +105,24 @@ X(GameCheckedEu, L"已核对：欧版原版（default.xbe 与 2 个附带程序�
   L"Checked: the European release (default.xbe and 2 bundled programs)")
 X(GameCheckedBasic, L"已核对：基本版 x2 中英文版（default.xbe 与 2 个附带程序）",
   L"Checked: basic edition x2, Chinese / English (default.xbe and 2 bundled programs)")
-X(GameWrong, L"不是支持的版本：",
-  L"Not the supported build: ")
+X(GameWrong, L"核对未通过：",
+  L"Check failed: ")
+X(FaultNoXbe, L"缺少 default.xbe",
+  L"default.xbe is missing") // what a check found wrong (install::Fault)
+X(FaultUnknownXbe, L"default.xbe 不是支持的版本",
+  L"default.xbe is not a supported build")
+X(FaultMissing, L"缺少 %ls",
+  L"%ls is missing") // %ls: a bundled program
+X(FaultOther, L"%ls 与 default.xbe 不是同一版本",
+  L"%ls is not of default.xbe’s build")
+X(ImageIsDlc, L"这是 2004 飓风包的安装镜像，不是游戏：请在 2004 页最下面的「飓风包」卡片里选择它。",
+  L"This is the 2004 Hurricane Packs installer, not the game: pick it in the Hurricane Packs card at the bottom of the 2004 page.")
+X(ImageNotGame, L"镜像里不是支持的游戏版本（default.xbe 不认识），不能安装。",
+  L"Not a supported game in this image (an unknown default.xbe): it cannot be installed.")
+X(ImageBroken, L"镜像里的游戏不完整（%ls），不能安装。",
+  L"The game in this image is incomplete (%ls): it cannot be installed.") // %ls: a Fault text
+X(InstallCheckFailed, L"写入后核对没有通过（%ls），请再安装一次。",
+  L"the written copy did not check out (%ls); please install again.") // after InstallFailed; %ls: a Fault text
 X(ChooseExisting, L"选择已有游戏…",
   L"Use an installed copy…")
 X(NotAnImage, L"不是 Xbox 光盘镜像",
@@ -114,17 +130,20 @@ X(NotAnImage, L"不是 Xbox 光盘镜像",
 X(ImageFilter, L"Xbox 光盘镜像 (*.iso)",
   L"Xbox disc image (*.iso)")
 X(HelpFromImage, L"选择你自己的《忍者龙剑传 黑之章》光盘镜像（.iso）：飓风版 x2.1（中英 / 日英）、基本版 x2（中英），或美版原版（英文）、日韩版原版（英日）、欧版原版（英法德西意）。extract-xiso 做的精简镜像和完整的 redump 镜像都可以。\n\n"
-    L"安装会把镜像里的全部文件（约 5.9 GB）写到下方「游戏安装路径」的文件夹，写完后核对 default.xbe 与附带程序（飓风版：街机版与 SFC 三部曲，日版、美版各一，共 4 个；基本版与美版、日韩版、欧版原版：街机版三部曲 2 个）的 SHA-256，"
-    L"确认是支持的版本。\n\n"
+    L"选择后先在镜像里核对 default.xbe 与附带程序（飓风版：街机版与 SFC 三部曲，日版、美版各一，共 4 个；基本版与美版、日韩版、欧版原版：街机版三部曲 2 个）的 SHA-256，"
+    L"确认是支持的版本，这时还不写任何文件；不是支持的版本、2004 的镜像或飓风包安装镜像会直接说明，不能安装。\n\n"
+    L"安装会把镜像里的全部文件（约 5.9 GB）写到下方「游戏安装路径」的文件夹，写完后再核对一次。\n\n"
     L"安装中可以随时取消；已经写出的文件会留在文件夹里，再次安装时会被覆盖。\n\n"
     L"核对通过后，可以把镜像移到回收站来节省空间；以后需要时，还能从回收站还原。",
   L"Choose your own disc image (.iso) of NINJA GAIDEN BLACK: the Hurricane edition x2.1 (Chinese / English or "
     L"Japanese / English), the basic edition x2 (Chinese / English), the original US release (English), the Japan / Korea "
     L"release (English / Japanese) or the European release (English, French, German, Spanish, Italian). Both an "
     L"extract-xiso image and a full redump image will do.\n\n"
-    L"Installing writes every file of the image (about 5.9 GB) to the game folder below, then checks the SHA-256 of "
-    L"default.xbe and the bundled programs (Hurricane: the arcade version and the SNES trilogy, a Japanese and a US build of each; "
-    L"basic, US, Japan / Korea and Europe: the two arcade trilogies) to make sure this is a supported build.\n\n"
+    L"Once chosen, the SHA-256 of default.xbe and the bundled programs (Hurricane: the arcade version and the SNES trilogy, a "
+    L"Japanese and a US build of each; basic, US, Japan / Korea and Europe: the two arcade trilogies) is checked inside the "
+    L"image, before anything is written; another build, a 2004 image or the Hurricane Packs installer is named and cannot be "
+    L"installed.\n\n"
+    L"Installing writes every file of the image (about 5.9 GB) to the game folder below and checks them once more.\n\n"
     L"You can cancel at any time; the files written so far stay in the folder and are overwritten by the next install.\n\n"
     L"Once the check passes you can move the image to the Recycle Bin to save space, and restore it from there later.") // the "?" panels: their text
 X(HelpInstalled, L"这里是游戏所在的文件夹：从镜像安装时装到这里，开始游戏时也从这里启动。\n\n"
@@ -802,8 +821,10 @@ X(DlcFolder, L"安装包",
   L"Installer")
 X(DlcInstall, L"安装飓风包",
   L"Install")
-X(DlcNone, L"未安装：运行光盘原版 1.02",
-  L"Not installed: the disc\u2019s 1.02 runs")
+X(DlcNone, L"未安装：运行光盘原版 %ls",
+  L"Not installed: the disc\u2019s %ls runs") // %ls: the disc's version (US 1.02, European 1.10)
+X(DlcNeedGame, L"请先在上方安装 2004 游戏：飓风包要按光盘地区装对应的更新。",
+  L"Install the 2004 game above first: the packs bring the update of its region.")
 X(DlcHave, L"已安装：",
   L"Installed: ")
 X(DlcUpdate, L"美版更新 1.06",
@@ -828,10 +849,14 @@ X(DlcChooseFolder, L"选择文件夹…",
   L"Choose folder\u2026")
 X(DlcFailed, L"安装失败：",
   L"Could not install: ")
-X(HelpDlc, L"飓风包是 2004 年在 Xbox Live 上免费发布的追加内容（新关卡、新敌人、新武器与服装），配合「忍者大师锦标赛」，并带着游戏的更新版（美版 1.06、欧版 1.14）。\n\n支持两种安装包：\n\u2022 「Ninja Gaiden DLC Installer」（第一版）：解压后点「选择文件夹…」选它（或里面的「content」）。只带美版更新 1.06。\n\u2022 「Ninja Gaiden DLC」（第二版，Downloadable Content Installer v2；也有做成镜像的「Ninja Gaiden UPD&DLC」）：选解压出来的文件夹，或者点「选择镜像…」直接选 .iso，不用解压。带美版 1.06、欧版 1.14 两个更新，以及飓风包 1、2 和三条锦标赛通知。\n\n然后点「安装飓风包」。它会装进存档所在的 Xbox 硬盘（TDATA\\54430003），和真机一样。只装当前光盘自己的更新（美版装 1.06，欧版装 1.14），另一个版本的不装；飓风包内容两个版本通用。\n\n装了：开始游戏时自动运行更新版；游戏每次启动时会按本机密钥给飓风包签名，所以不会提示「内容损坏」。锦标赛菜单需要联网：先在「联网」页配好 Insignia。\n\n没装：运行光盘原版（美版 1.02、欧版 1.10），可以正常单机游玩。欧版用第一版安装包时只装上飓风包；欧版联网开始游戏时会自己更新到 1.14（和原机一样），飓风包也可以在锦标赛的「NEW NOTICE!」里联网下载。\n\n日版店头体验版没有联网与追加内容，不用安装。",
-  L"The Hurricane Packs were free downloads on Xbox Live in 2004 (new stages, enemies, weapons and costumes), played in the Master Ninja Tournament; they come with the game\u2019s update (US 1.06, European 1.14).\n\nTwo installers work:\n\u2022 \u201CNinja Gaiden DLC Installer\u201D (the first): extract it, then pick it (or the \u201Ccontent\u201D inside) with \u201CChoose folder\u201D. It has the US update 1.06 only.\n\u2022 \u201CNinja Gaiden DLC\u201D (the second, Downloadable Content Installer v2; also as the image \u201CNinja Gaiden UPD&DLC\u201D): pick the extracted folder, or pick the .iso itself with \u201CChoose image\u201D, no extracting. It has both updates (US 1.06, European 1.14), Hurricane Packs 1 and 2 and three tournament notices.\n\nThen press Install. They go onto the Xbox hard disk with the saves (TDATA\\54430003), as on the console. Only the installed disc\u2019s own update goes on (the US disc 1.06, the European 1.14), never the other one; the packs serve both.\n\nInstalled: the game starts with the update, and signs the packs for this console each time it starts, so they are not \u201Cdamaged\u201D. The tournament needs online play: set up Insignia on the Online page first.\n\nNot installed: the disc\u2019s own version runs (US 1.02, European 1.10), fine for playing on your own. With the first installer the European disc gets the packs only; it updates itself to 1.14 when it starts online (as on the console), and the packs also download in the tournament\u2019s \u201CNEW NOTICE!\u201D.\n\nThe Japanese shop demo has no online play and no extra content: nothing to install.")
-X(HelpFromImageNg04, L"选择你自己的《忍者龙剑传》（2004，初代 Xbox）光盘镜像（.iso）。extract-xiso 做的精简镜像和完整的 redump 镜像都可以。\n\n安装会把镜像里的全部文件（约 5.9 GB）写到下方「游戏安装路径」的文件夹（默认是启动器旁边的 game_ng04，和黑之章分开），写完后核对 default.xbe 与 2 个附带程序（SFC 三部曲，日版、美版各一）的 SHA-256。日版店头体验版（redump 镜像约 7.8 GB，实际文件约 0.9 GB）只有 default.xbe。\n\n安装中可以随时取消；核对通过后，可以把镜像移到回收站来节省空间。飓风包在下方单独安装。",
-  L"Choose your own disc image (.iso) of NINJA GAIDEN (2004, the original Xbox). Both an extract-xiso image and a full redump image will do.\n\nInstalling writes every file of the image (about 5.9 GB) to the game folder below (by default game_ng04 next to the launcher, apart from Black), then checks the SHA-256 of default.xbe and the 2 bundled programs (the SNES trilogy, a Japanese and a US build). The Japanese shop demo (a 7.8 GB redump image, about 0.9 GB of files) has default.xbe only.\n\nYou can cancel at any time; once the check passes you can move the image to the Recycle Bin. The Hurricane Packs install below.")
+X(DlcNotInstaller, L"这里没有飓风包安装包的内容（第一版 content\\$u、$c，或第二版 content\\uNTSC、uPAL、c）。",
+  L"No Hurricane Packs installer here (the first: content\\$u and $c; the second: content\\uNTSC, uPAL and c).")
+X(DlcIsGame, L"这是游戏镜像，不是飓风包安装包：请在上面的「从镜像安装」里选择它。",
+  L"That is a game image, not the packs installer: pick it under Install from a disc image.")
+X(HelpDlc, L"飓风包是 2004 年在 Xbox Live 上免费发布的追加内容（新关卡、新敌人、新武器与服装），配合「忍者大师锦标赛」，并带着游戏的更新版（美版 1.06、欧版 1.14）。\n\n先在上方装好 2004 游戏（美版或欧版光盘）：安装包里的更新按光盘地区选，没有游戏时不能安装。\n\n支持两种安装包：\n\u2022 「Ninja Gaiden DLC Installer」（第一版）：解压后点「选择文件夹…」选它（或里面的「content」）。只带美版更新 1.06。\n\u2022 「Ninja Gaiden DLC」（第二版，Downloadable Content Installer v2；也有做成镜像的「Ninja Gaiden UPD&DLC」）：选解压出来的文件夹，或者点「选择镜像…」直接选 .iso，不用解压。带美版 1.06、欧版 1.14 两个更新，以及飓风包 1、2 和三条锦标赛通知。\n\n然后点「安装飓风包」。它会装进存档所在的 Xbox 硬盘（TDATA\\54430003），和真机一样。只装当前光盘自己的更新（美版装 1.06，欧版装 1.14），另一个版本的不装；飓风包内容两个版本通用。\n\n装了：开始游戏时自动运行更新版；游戏每次启动时会按本机密钥给飓风包签名，所以不会提示「内容损坏」。锦标赛菜单需要联网：先在「联网」页配好 Insignia。\n\n没装：运行光盘原版（美版 1.02、欧版 1.10），可以正常单机游玩。欧版用第一版安装包时只装上飓风包；欧版联网开始游戏时会自己更新到 1.14（和原机一样），飓风包也可以在锦标赛的「NEW NOTICE!」里联网下载。\n\n日版店头体验版没有联网与追加内容，不用安装。",
+  L"The Hurricane Packs were free downloads on Xbox Live in 2004 (new stages, enemies, weapons and costumes), played in the Master Ninja Tournament; they come with the game\u2019s update (US 1.06, European 1.14).\n\nInstall the 2004 game above first (the US or the European disc): the installer\u2019s update is chosen by the disc\u2019s region, so without the game nothing installs.\n\nTwo installers work:\n\u2022 \u201CNinja Gaiden DLC Installer\u201D (the first): extract it, then pick it (or the \u201Ccontent\u201D inside) with \u201CChoose folder\u201D. It has the US update 1.06 only.\n\u2022 \u201CNinja Gaiden DLC\u201D (the second, Downloadable Content Installer v2; also as the image \u201CNinja Gaiden UPD&DLC\u201D): pick the extracted folder, or pick the .iso itself with \u201CChoose image\u201D, no extracting. It has both updates (US 1.06, European 1.14), Hurricane Packs 1 and 2 and three tournament notices.\n\nThen press Install. They go onto the Xbox hard disk with the saves (TDATA\\54430003), as on the console. Only the installed disc\u2019s own update goes on (the US disc 1.06, the European 1.14), never the other one; the packs serve both.\n\nInstalled: the game starts with the update, and signs the packs for this console each time it starts, so they are not \u201Cdamaged\u201D. The tournament needs online play: set up Insignia on the Online page first.\n\nNot installed: the disc\u2019s own version runs (US 1.02, European 1.10), fine for playing on your own. With the first installer the European disc gets the packs only; it updates itself to 1.14 when it starts online (as on the console), and the packs also download in the tournament\u2019s \u201CNEW NOTICE!\u201D.\n\nThe Japanese shop demo has no online play and no extra content: nothing to install.")
+X(HelpFromImageNg04, L"选择你自己的《忍者龙剑传》（2004，初代 Xbox）光盘镜像（.iso）。extract-xiso 做的精简镜像和完整的 redump 镜像都可以。\n\n选择后先在镜像里核对 default.xbe 与 2 个附带程序（SFC 三部曲，日版、美版各一）的 SHA-256，这时还不写任何文件；日版店头体验版（redump 镜像约 7.8 GB，实际文件约 0.9 GB）只有 default.xbe。不是支持的版本、黑之章的镜像或飓风包安装镜像会直接说明，不能安装（飓风包在下方「飓风包」卡片里装）。\n\n安装会把镜像里的全部文件（约 5.9 GB）写到下方「游戏安装路径」的文件夹（默认是启动器旁边的 game_ng04，和黑之章分开），写完后再核对一次。\n\n安装中可以随时取消；核对通过后，可以把镜像移到回收站来节省空间。",
+  L"Choose your own disc image (.iso) of NINJA GAIDEN (2004, the original Xbox). Both an extract-xiso image and a full redump image will do.\n\nOnce chosen, the SHA-256 of default.xbe and the 2 bundled programs (the SNES trilogy, a Japanese and a US build) is checked inside the image, before anything is written; the Japanese shop demo (a 7.8 GB redump image, about 0.9 GB of files) has default.xbe only. Another build, a Black image or the Hurricane Packs installer is named and cannot be installed (the packs go in the Hurricane Packs card below).\n\nInstalling writes every file of the image (about 5.9 GB) to the game folder below (by default game_ng04 next to the launcher, apart from Black) and checks them once more.\n\nYou can cancel at any time; once the check passes you can move the image to the Recycle Bin.")
 X(NoXreviveNg04, L"xRevive 导入导出只用于黑之章。",
   L"xRevive import and export are for Black only.")
 // the Saves page: re-signing

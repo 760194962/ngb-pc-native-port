@@ -307,6 +307,12 @@ From 2.3.1.2 to 3.0.0 (the 3.0.0t test build included). Picture, frame pacing, s
 - **The second installer works**: "Ninja Gaiden DLC" (Downloadable Content Installer v2; also as the image "Ninja Gaiden UPD&DLC"), with
   the US update 1.06, the European update 1.14, Hurricane Packs 1 and 2 and three tournament notices. Pick the extracted folder, or pick
   the `.iso` itself with the new "Choose image" button, no extracting. The first installer, "Ninja Gaiden DLC Installer", works as before.
+- **Both images work**: "Ninja Gaiden UPD&DLC NTSC&PAL" and its "繁中乱码修复" (Traditional Chinese text fix) edition differ only in the
+  installer's own font; the updates and packs are byte-identical and install the same files.
+- **Where they go**: as on the console, onto the Xbox hard disk with the saves, `TDATA\54430003`: `$u` holds one update (the US disc's
+  1.06.04 or the European 1.14.05; the console keeps one too, the old one is removed first), `$c` holds Hurricane Packs 1 and 2 and the
+  three notices (for both regions). After changing to the other region's disc its old update is not run; install again from the same
+  installer.
 - **Only the installed disc's own update goes on**: the US disc gets 1.06, the European 1.14, never the other; the packs serve both. With
   the first installer the European disc gets the packs only.
 - **The card shows what is really on the hard disk**: "US update 1.06 / EU update 1.14 / an unknown build", marked "not this disc's" when
@@ -317,6 +323,17 @@ From 2.3.1.2 to 3.0.0 (the 3.0.0t test build included). Picture, frame pacing, s
 
 - Recognises all of the builds above and names the one found under "Checked"; About, the image and Hurricane Packs help and the uninstall
   question rewritten for them.
+- **The image is checked before installing**: once an image is chosen, the SHA-256 of default.xbe and the bundled programs is checked
+  inside it and the game and build found are shown beside Install; nothing is written yet. A wrong image cannot be installed and the
+  reason is given: Black and 2004 mixed up, the Hurricane Packs installer (pick it in the card below), an unsupported build, an
+  incomplete image, no Xbox image. Before, the whole image was written into the game folder and only then checked, so a wrong image could
+  spoil a game already installed there. The packs card's "Choose image" turns a game image away the same way.
+- **No packs without the 2004 game**: the installer's update is chosen by the disc's region (US 1.06.04, European 1.14.05), so
+  without the game there is no telling which. Before, only the packs and notices went on, no update, with "no update for this disc in
+  it", and the game then kept running the disc's own version. Now Install is off and says to install the game above first; what is
+  installed can still be exported and uninstalled. The card's "Not installed" names the disc's own version (US 1.02, European 1.10).
+- The install failure and check texts are proper Chinese / English now (an English "installed, but ..." could show, and "Not the
+  supported build:" with nothing after it); the install-done line no longer always says "4 bundled programs".
 
 **Inside (nothing a player sees)**
 

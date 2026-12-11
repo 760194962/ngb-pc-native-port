@@ -82,8 +82,8 @@ struct App {
 
     // the install page
     std::wstring iso, dest;        // the chosen image, where it goes
-    uint64_t iso_need = 0;         // bytes of its files (0: not an image)
-    std::wstring status;           // the last result line
+    uint64_t iso_need = 0;         // bytes of its files; 0: it cannot be installed here (set_image says why)
+    std::wstring status;           // the image's check, then the last result line
     bool status_bad = false;
     bool offer_delete = false;     // installed from iso: offer to move it to the Recycle Bin
     install::Progress prog;
@@ -91,7 +91,7 @@ struct App {
     uint64_t dest_size = 0;        // bytes already in dest (replaced by an install over them)
     std::wstring checked_game;     // the game folder last checked, and the result
     bool game_ok = false;
-    std::wstring game_detail;
+    install::GameCheck game_check;
     install::Edition game_edition = install::Edition::None; // which supported build the check found
     int help = 0; // the "?" panel open: 0 none, else its hit id
     int ask = 0;  // the confirmation open: 0 none, else kAsk*
@@ -623,10 +623,25 @@ void check_game()
     std::wstring dir = folder_of(g.game);
     if (dir == g.checked_game) return;
     g.checked_game = dir;
-    g.game_ok = exists(g.game) && install::check_game(dir, &g.game_detail, &g.game_edition);
-    if (!exists(g.game)) g.game_detail.clear();
+    g.game_check = exists(g.game) ? install::check_game(dir) : install::GameCheck{};
+    g.game_ok = g.game_check.ok();
+    g.game_edition = g.game_ok ? g.game_check.edition : install::Edition::None;
     g.game_other = g.game_ok && install::is_ng04(g.game_edition) != ng04();
     if (g.game_other) g.game_ok = false;
+}
+
+// What a check found wrong, in the player's language
+std::wstring fault_text(const install::GameCheck &c)
+{
+    wchar_t b[160];
+    switch (c.fault) {
+    case install::Fault::Ok: return L"";
+    case install::Fault::NoXbe: return S(Str::FaultNoXbe);
+    case install::Fault::UnknownXbe: return S(Str::FaultUnknownXbe);
+    case install::Fault::MissingFile: swprintf(b, 160, S(Str::FaultMissing), c.file.c_str()); return b;
+    case install::Fault::OtherFile: swprintf(b, 160, S(Str::FaultOther), c.file.c_str()); return b;
+    }
+    return L"";
 }
 
 // A folder or a file (filter: the file types offered first, default disc images)
@@ -694,16 +709,37 @@ uint64_t free_space(std::wstring dir)
 
 bool installing() { return g.prog.state == 1; }
 
+// The image chosen: checked inside before anything is written (install::identify_image). Only a good copy of this
+// page's game can be installed; anything else says what it is and where it goes instead.
+void set_image(const std::wstring &p)
+{
+    g.iso = p;
+    g.offer_delete = false;
+    const install::ImageInfo im = install::identify_image(p);
+    g.iso_need = 0;
+    g.status_bad = true;
+    if (im.kind == install::ImageKind::NotXbox) g.status = S(Str::NotAnImage);
+    else if (im.kind == install::ImageKind::DlcInstaller) g.status = S(Str::ImageIsDlc);
+    else if (im.kind != install::ImageKind::Game) g.status = S(Str::ImageNotGame);
+    else if (install::is_ng04(im.check.edition) != ng04()) g.status = S(ng04() ? Str::GameIsBlack : Str::GameIsNg04);
+    else if (!im.check.ok()) {
+        wchar_t b[256];
+        swprintf(b, 256, S(Str::ImageBroken), fault_text(im.check).c_str());
+        g.status = b;
+    } else {
+        g.iso_need = im.bytes;
+        g.status = S(checked_text(im.check.edition));
+        g.status_bad = false;
+    }
+}
+
 void choose_image()
 {
     std::wstring p;
     if (installing() || !pick(false, &p)) return;
-    g.iso = p;
-    std::wstring err;
-    g.iso_need = install::image_size(p, &err);
-    g.status = g.iso_need ? L"" : S(Str::NotAnImage);
-    g.status_bad = !g.iso_need;
-    g.offer_delete = false;
+    HCURSOR old = SetCursor(LoadCursorW(nullptr, IDC_WAIT)); // reads default.xbe and its programs out of the image
+    set_image(p);
+    SetCursor(old);
 }
 
 // Bytes in a folder (all files below it)
@@ -750,8 +786,7 @@ void set_dest(const std::wstring &d)
 void request_install()
 {
     if (installing() || !g.iso_need || free_space(g.dest) < space_needed()) return;
-    std::wstring detail;
-    if (exists(g.dest + L"\\default.xbe") && install::check_game(g.dest, &detail)) g.ask = kAskOverwrite;
+    if (exists(g.dest + L"\\default.xbe") && install::check_game(g.dest).ok()) g.ask = kAskOverwrite;
     else if (!folder_empty(g.dest)) g.ask = kAskNonEmpty;
     else start_install();
 }
@@ -780,19 +815,24 @@ void install_finished()
     if (st == 2) {
         g.game = g.dest + L"\\default.xbe";
         ini_set(game_key(), g.game);
-        g.checked_game.clear();
-        check_game();
         g.status = S(Str::InstallDone);
         g.status_bad = false;
         g.offer_delete = true;
     } else if (st == 4) {
         g.status = S(Str::InstallCancelled);
         g.status_bad = false;
+    } else if (g.prog.check_failed) { // every file written, the copy does not check out (a bad write)
+        wchar_t b[256];
+        swprintf(b, 256, S(Str::InstallCheckFailed), fault_text(install::check_game(g.dest)).c_str());
+        g.status = std::wstring(S(Str::InstallFailed)) + b;
+        g.status_bad = true;
     } else {
         std::lock_guard<std::mutex> l(g.prog.lock);
         g.status = std::wstring(S(Str::InstallFailed)) + g.prog.message;
         g.status_bad = true;
     }
+    g.checked_game.clear(); // the folder changed, whatever the result: its line below is checked again
+    check_game();
 }
 
 void delete_image()
@@ -885,23 +925,38 @@ Str update_label()
 // Whether that update is not the installed disc's (the disc does not run it: the loader's title_update.h)
 bool update_not_ours() { return g.dlc.update && g.dlc.update_for != g.game_edition && install::is_ng04(g.game_edition); }
 
+// Ninja Gaiden 2004: the Hurricane Packs installer chosen as a disc image. A game's image, or no Xbox image at all, is
+// turned away here, before Install (install.cpp identify_image).
+void set_dlc_image(const std::wstring &p)
+{
+    const install::ImageKind k = install::identify_image(p).kind;
+    g.dlc_result.clear();
+    g.dlc_bad = k == install::ImageKind::NotXbox || k == install::ImageKind::Game;
+    if (g.dlc_bad) {
+        g.dlc_result = S(k == install::ImageKind::Game ? Str::DlcIsGame : Str::NotAnImage);
+        g.dlc_dir.clear();
+    } else {
+        g.dlc_dir = p;
+    }
+}
+
 // Ninja Gaiden 2004: the Hurricane Packs' installer content onto the Xbox hard disk (install.cpp install_dlc)
 void install_dlc_now()
 {
-    std::wstring err;
+    if (!g.game_ok) return; // the update is chosen by the installed disc's region (the card's button is off then)
     HCURSOR old = SetCursor(LoadCursorW(nullptr, IDC_WAIT));
-    bool update = false;
-    bool ok = install::install_dlc(g.dlc_dir, save_hdd(), g.game_edition, &update, &err);
+    const install::DlcResult r = install::install_dlc(g.dlc_dir, save_hdd(), g.game_edition);
     SetCursor(old);
     g.dlc_read = false;
-    if (!ok) g.dlc_result = std::wstring(S(Str::DlcFailed)) + err;
-    else if (!update) g.dlc_result = S(Str::DlcDonePacksOnly);
+    if (r.state == install::DlcResult::NotInstaller) g.dlc_result = S(Str::DlcNotInstaller);
+    else if (r.state == install::DlcResult::Failed) g.dlc_result = std::wstring(S(Str::DlcFailed)) + r.error;
+    else if (!r.update) g.dlc_result = S(Str::DlcDonePacksOnly);
     else {
         wchar_t b[256];
         swprintf(b, 256, S(Str::DlcDone), S(g.game_edition == install::Edition::Ng04Europe ? Str::DlcUpdateEu : Str::DlcUpdate));
         g.dlc_result = b;
     }
-    g.dlc_bad = !ok;
+    g.dlc_bad = r.state != install::DlcResult::Done;
 }
 
 std::wstring content_size_text(uint64_t bytes)
@@ -2135,7 +2190,7 @@ struct Painter {
         text(!have ? std::wstring(S(Str::NotInstalledHere))
                    : g.game_other ? std::wstring(S(ng04() ? Str::GameIsBlack : Str::GameIsNg04))
                    : g.game_ok ? std::wstring(S(checked_text(g.game_edition)))
-                              : std::wstring(S(Str::GameWrong)) + g.game_detail,
+                              : std::wstring(S(Str::GameWrong)) + fault_text(g.game_check),
              {c2.left + 26, y2 + 36, c2.right - 20, y2 + 64}, 12.5f, !have ? kAsh : g.game_ok ? kGold : kBlood);
 
         if (!ng04()) return;
@@ -2151,32 +2206,40 @@ struct Painter {
         text(g.dlc_dir.empty() ? S(Str::NotChosen) : g.dlc_dir, {c3.left + 112, y3, c3.right - 276, y3 + 36}, 13.5f,
              g.dlc_dir.empty() ? kAsh : kBone, g.dlc_dir.empty() ? 0.7f : 1.0f, DWRITE_FONT_WEIGHT_NORMAL, nullptr,
              DWRITE_TEXT_ALIGNMENT_LEADING, 0.0f, true);
-        // the installer extracted (a folder) or as its disc image (install.cpp install_dlc reads both); the demo takes none
+        // the installer extracted (a folder) or as its disc image (install.cpp install_dlc reads both). Only onto a checked
+        // 2004 disc: the installer's update is chosen by the disc's region (none without a disc); the demo takes none.
         const bool demo = g.game_edition == install::Edition::Ng04JpDemo;
+        const bool no_disc = !g.game_ok && !demo;
+        const bool takes = !busy && !demo && !no_disc;
         button(kHitPickDlc, {c3.right - 136, y3 + 3, c3.right - 20, y3 + 33}, S(Str::DlcChooseFolder), false, [] {
             std::wstring d;
             if (!installing() && pick(true, &d)) {
                 g.dlc_dir = d;
                 g.dlc_result.clear();
+                g.dlc_bad = false;
             }
-        }, !busy && !demo);
+        }, takes);
         button(kHitPickDlcImage, {c3.right - 262, y3 + 3, c3.right - 144, y3 + 33}, S(Str::Choose), false, [] {
             std::wstring d;
-            if (!installing() && pick(false, &d)) {
-                g.dlc_dir = d;
-                g.dlc_result.clear();
-            }
-        }, !busy && !demo);
+            if (installing() || !pick(false, &d)) return;
+            HCURSOR old = SetCursor(LoadCursorW(nullptr, IDC_WAIT));
+            set_dlc_image(d);
+            SetCursor(old);
+        }, takes);
         y3 += 44;
-        button(kHitInstallDlc, {c3.left + 26, y3, c3.left + 176, y3 + 36}, S(Str::DlcInstall), true, [] { if (!g.dlc_dir.empty() && !installing()) install_dlc_now(); }, !busy && !g.dlc_dir.empty() && !demo);
+        button(kHitInstallDlc, {c3.left + 26, y3, c3.left + 176, y3 + 36}, S(Str::DlcInstall), true, [] { if (!g.dlc_dir.empty() && !installing()) install_dlc_now(); }, takes && !g.dlc_dir.empty());
         // what is installed, for other players (the installer's layout)
         button(kHitExportDlc, {c3.left + 184, y3, c3.left + 284, y3 + 36}, S(Str::DlcExport), false, [] { if (!g.content.empty() && !installing()) export_dlc_now(); }, !busy && !g.content.empty());
         std::wstring st;
         bool have_dlc = g.dlc.update || g.dlc.pack1 || g.dlc.pack2;
         if (!g.dlc_result.empty()) st = g.dlc_result;
         else if (demo) st = S(Str::DlcDemo);
-        else if (!have_dlc) st = S(Str::DlcNone);
-        else {
+        else if (no_disc) st = S(Str::DlcNeedGame);
+        else if (!have_dlc) {
+            wchar_t b[128];
+            swprintf(b, 128, S(Str::DlcNone), g.game_edition == install::Edition::Ng04Europe ? L"1.10" : L"1.02");
+            st = b;
+        } else {
             const wchar_t *sep = g_lang == Lang::Zh ? L"\x3001" : L", ";
             st = S(Str::DlcHave);
             if (g.dlc.update) st += std::wstring(S(update_label())) + (update_not_ours() ? S(Str::DlcUpdateNotOurs) : L"");
@@ -2184,7 +2247,7 @@ struct Painter {
             if (g.dlc.pack2) st += std::wstring(g.dlc.update || g.dlc.pack1 ? sep : L"") + S(Str::DlcPack2);
         }
         // two lines at most (the update's name and whose it is, the packs)
-        text(st, {c3.left + 296, y3, c3.right - 186, y3 + 36}, 13, g.dlc_bad ? kBlood : have_dlc ? kGold : kAsh, 1.0f,
+        text(st, {c3.left + 296, y3, c3.right - 186, y3 + 36}, 13, g.dlc_bad ? kBlood : have_dlc && !no_disc ? kGold : kAsh, 1.0f,
              DWRITE_FONT_WEIGHT_NORMAL, nullptr, DWRITE_TEXT_ALIGNMENT_LEADING, 0.0f, false);
         // what is installed, to uninstall one (a confirmation first): the update, the packs, what the game downloaded
         std::vector<ListRow> rows;
@@ -3799,6 +3862,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
 
     int argc = 0;
     wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    std::wstring snap_iso, snap_dlc_iso;
     for (int i = 1; i < argc; i++) {
         if (!wcscmp(argv[i], L"--resign") && i + 3 < argc) { // tests: --resign <hdd> <title id folder> <backup root>
             if (AttachConsole(ATTACH_PARENT_PROCESS)) freopen("CONOUT$", "w", stdout);
@@ -3811,22 +3875,27 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
             return ok ? 0 : 1;
         }
         if (!wcscmp(argv[i], L"--check-game") && i + 2 < argc) { // tests: DIR OUT, what install::check_game makes of DIR
-            std::wstring detail;
-            install::Edition ed = install::Edition::None;
-            const bool ok = install::check_game(argv[i + 1], &detail, &ed);
+            const install::GameCheck c = install::check_game(argv[i + 1]);
             FILE *f = nullptr;
             if (_wfopen_s(&f, argv[i + 2], L"w, ccs=UTF-8") || !f) return 1;
-            fwprintf(f, L"%d %d %ls\n", ok ? 1 : 0, (int)ed, detail.c_str());
+            fwprintf(f, L"%d %d %ls\n", c.ok() ? 1 : 0, (int)(c.ok() ? c.edition : install::Edition::None), c.detail.c_str());
+            fclose(f);
+            return 0;
+        }
+        if (!wcscmp(argv[i], L"--identify-image") && i + 2 < argc) { // tests: ISO OUT, what install::identify_image makes of ISO
+            const install::ImageInfo im = install::identify_image(argv[i + 1]);
+            FILE *f = nullptr;
+            if (_wfopen_s(&f, argv[i + 2], L"w, ccs=UTF-8") || !f) return 1;
+            fwprintf(f, L"kind %d edition %d fault %d bytes %llu %ls\n", (int)im.kind, (int)im.check.edition, (int)im.check.fault,
+                     (unsigned long long)im.bytes, im.check.detail.c_str());
             fclose(f);
             return 0;
         }
         if (!wcscmp(argv[i], L"--install-dlc") && i + 4 < argc) { // tests: SRC HDD EDITION OUT, install::install_dlc (EDITION: its number)
-            std::wstring err;
-            bool update = false;
-            const bool ok = install::install_dlc(argv[i + 1], argv[i + 2], (install::Edition)_wtoi(argv[i + 3]), &update, &err);
+            const install::DlcResult r = install::install_dlc(argv[i + 1], argv[i + 2], (install::Edition)_wtoi(argv[i + 3]));
             FILE *f = nullptr;
             if (_wfopen_s(&f, argv[i + 4], L"w, ccs=UTF-8") || !f) return 1;
-            fwprintf(f, L"%d %d %ls\n", ok ? 1 : 0, update ? 1 : 0, err.c_str());
+            fwprintf(f, L"%d %d %ls\n", r.state == install::DlcResult::Done ? 1 : 0, r.update ? 1 : 0, r.error.c_str());
             fclose(f);
             return 0;
         }
@@ -3841,11 +3910,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
             fflush(stdout);
             return pr.state == 2 ? 0 : 1;
         }
-        if (!wcscmp(argv[i], L"--iso") && i + 1 < argc) { // with --snap: show this image chosen on the install page
-            g.iso = argv[i + 1];
-            std::wstring err;
-            g.iso_need = install::image_size(g.iso, &err);
-        }
+        if (!wcscmp(argv[i], L"--iso") && i + 1 < argc) snap_iso = argv[i + 1]; // with --snap: this image chosen (set_image below)
+        if (!wcscmp(argv[i], L"--dlc-iso") && i + 1 < argc) snap_dlc_iso = argv[i + 1]; // with --snap: the packs card's image
         if (!wcscmp(argv[i], L"--show-ask") && i + 1 < argc) g.ask = _wtoi(argv[i + 1]); // with --snap: a confirmation (4 reset)
         if (!wcscmp(argv[i], L"--tab") && i + 1 < argc) g.ctl_tab = _wtoi(argv[i + 1]); // with --snap: the Controls page's tab
         if (!wcscmp(argv[i], L"--hits") && i + 1 < argc) g_hits_out = argv[i + 1]; // with --snap: the click areas (write_hits)
@@ -3903,6 +3969,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
     }
     if (g_lang == Lang::Zh && !zh_font()) g_lang = Lang::En; // no Chinese font (Wine on Linux): English, not boxes
     check_game();
+    if (!snap_iso.empty()) set_image(snap_iso); // after the game and the language: its line says which
+    if (!snap_dlc_iso.empty()) set_dlc_image(snap_dlc_iso);
     for (int i = 1; i < argc; i++)
         if (!wcscmp(argv[i], L"--import-now")) online_import(); // with --snap, before it on the line: the Import button pressed
         else if (!wcscmp(argv[i], L"--dash-now")) open_dashboard(); // the same, the Xbox Live button

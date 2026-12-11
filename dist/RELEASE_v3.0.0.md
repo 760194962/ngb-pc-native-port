@@ -40,6 +40,10 @@
 - **支持第二版安装包**「Ninja Gaiden DLC」（Downloadable Content Installer v2；做成镜像的「Ninja Gaiden UPD&DLC NTSC&PAL」也一样）：
   带美版 1.06、欧版 1.14 两个更新，飓风包 1、2，以及三条锦标赛通知。选解压出来的文件夹，或者用新按钮「选择镜像…」直接选 `.iso`，不用解压。
   第一版「Ninja Gaiden DLC Installer」照旧可用。
+- **两个镜像版本都能用**：「Ninja Gaiden UPD&DLC NTSC&PAL 欧版&美亚」和它的「繁中乱码修复」版只差安装器自带的字体，更新与飓风包内容逐字节相同，
+  装出来的文件一样。
+- **装在哪里**：和原机一样装进存档所在的 Xbox 硬盘 `TDATA\54430003`：`$u` 放一份更新（美版光盘 1.06.04、欧版 1.14.05；真机也只有一份，
+  安装时先删旧的），`$c` 放飓风包 1、2 和三条通知（两个地区通用）。换成另一地区的光盘后旧的更新不运行，用同一个安装包再装一次即可。
 - **只装当前光盘自己的更新**：美版装 1.06，欧版装 1.14，另一个版本的不装；飓风包内容两个版本通用。第一版安装包给欧版安装时只装飓风包。
 - **卡片按硬盘上实际装的内容显示**：「美版更新 1.06 / 欧版更新 1.14 / 更新（不认识的版本）」，不是当前光盘的会注明「非当前光盘的，不运行」；
   卸载列表用同样的名字。
@@ -48,6 +52,15 @@
 ### 启动器
 
 - 识别上面全部版本，「已核对」写出是哪个版本；「关于」、安装镜像与飓风包的帮助、卸载确认都按新内容改写。
+- **安装前先核对镜像**：选好镜像后先在镜像里核对 default.xbe 与附带程序的 SHA-256，认出是哪个游戏、哪个版本（显示在「开始安装」旁边），
+  这时还不写任何文件。选错了不能安装，并说明原因：黑之章和 2004 选反了、选的是飓风包安装镜像（提示到下方「飓风包」卡片里选）、
+  不是支持的版本、镜像不完整、不是 Xbox 镜像。以前是先把整个镜像写进安装路径、写完才核对，选错镜像会把已经装好的游戏覆盖坏。
+  飓风包卡片的「选择镜像…」同样会拦下游戏镜像。
+- **没装 2004 游戏时不能装飓风包**：安装包里的更新要按光盘地区选（美版 1.06.04、欧版 1.14.05），没有游戏就不知道装哪个。
+  以前会只装上飓风包和通知、不装更新，提示还写着「安装包里没有当前光盘的更新」，装好游戏后一直运行光盘原版。现在「安装飓风包」是灰的，
+  并提示先在上方安装游戏；已装的内容照样可以导出、卸载。飓风包卡片的「未安装」也按光盘写出原版的版本（美版 1.02、欧版 1.10）。
+- 安装失败、核对未通过的说明改成中英文正式文字（以前会出现英文的「installed, but …」，「不是支持的版本：」后面是空的）；
+  安装完成的提示不再写死「4 个附带程序」。
 
 ### 内部整理（玩家看不到）
 
@@ -68,6 +81,9 @@
 - **飓风包安装**：第一版文件夹、第二版文件夹、第二版镜像，分别对美版、欧版、未装三种情况，共 9 种组合，装上的东西都对；
   从镜像装和从文件夹装得到的文件逐字节相同。装好后美版光盘开机运行 1.06.04、欧版运行 1.14.05，5 项追加内容签名都通过。
 - **日版体验版**：实际玩到瀑布那一关，200 秒没有异常；启动器从 7.8 GB 的镜像装出 37 个文件、约 0.9 GB。
+- **选择镜像时的核对**：手头 12 个镜像和文件（黑之章美版、飓风版 x2.1、日韩版、欧版，2004 欧版、日版体验版，两个飓风包镜像，Insignia 安装盘、
+  黑之章媒体试玩版、DOA2U、一个 zip）都认对，什么都没写；中英文界面截图逐张看过。两个飓风包镜像给美版、欧版装出的文件逐字节相同
+  （美版 1.06.04 + 5 项，欧版 1.14.05 + 5 项）；把游戏镜像当飓风包安装会被拦下。
 - **性能**（集显 Iris Xe，空缓存，2.3.1.2 与 3.0.0 交替，两轮共各 4 次）：黑之章开场演示 160 秒，游戏速度 93.30% 对 93.28%，
   平均帧时间 4.46 对 4.46 ms；2004 开场 44 秒，游戏速度 100% 对 100%，平均帧时间 2.31 对 2.27 ms。没有变慢。
 - **没测到的**（需要联网或手上没有）：
@@ -136,6 +152,12 @@ Told by the SHA-256 of `default.xbe`; all of these are new:
 - **The second installer works**: "Ninja Gaiden DLC" (Downloadable Content Installer v2; also as the image "Ninja Gaiden UPD&DLC NTSC&PAL"),
   with the US update 1.06, the European update 1.14, Hurricane Packs 1 and 2 and three tournament notices. Pick the extracted folder, or
   pick the `.iso` itself with the new "Choose image" button, no extracting. The first installer, "Ninja Gaiden DLC Installer", works as before.
+- **Both images work**: "Ninja Gaiden UPD&DLC NTSC&PAL" and its "繁中乱码修复" (Traditional Chinese text fix) edition differ only in the
+  installer's own font; the updates and packs are byte-identical and install the same files.
+- **Where they go**: as on the console, onto the Xbox hard disk with the saves, `TDATA\54430003`: `$u` holds one update (the US disc's
+  1.06.04 or the European 1.14.05; the console keeps one too, the old one is removed first), `$c` holds Hurricane Packs 1 and 2 and the
+  three notices (for both regions). After changing to the other region's disc its old update is not run; install again from the same
+  installer.
 - **Only the installed disc's own update goes on**: the US disc gets 1.06, the European 1.14, never the other; the packs serve both. With
   the first installer the European disc gets the packs only.
 - **The card shows what is really on the hard disk**: "US update 1.06 / EU update 1.14 / an update (a build the port does not know)", marked
@@ -146,6 +168,17 @@ Told by the SHA-256 of `default.xbe`; all of these are new:
 
 - Recognises every build above and names the one found under "Checked"; About, the image and Hurricane Packs help and the uninstall
   question rewritten for them.
+- **The image is checked before installing**: once an image is chosen, the SHA-256 of default.xbe and the bundled programs is checked
+  inside it and the game and build found are shown beside Install; nothing is written yet. A wrong image cannot be installed and the
+  reason is given: Black and 2004 mixed up, the Hurricane Packs installer (pick it in the card below), an unsupported build, an
+  incomplete image, no Xbox image. Before, the whole image was written into the game folder and only then checked, so a wrong image could
+  spoil a game already installed there. The packs card's "Choose image" turns a game image away the same way.
+- **No packs without the 2004 game**: the installer's update is chosen by the disc's region (US 1.06.04, European 1.14.05), so
+  without the game there is no telling which. Before, only the packs and notices went on, no update, with "no update for this disc in
+  it", and the game then kept running the disc's own version. Now Install is off and says to install the game above first; what is
+  installed can still be exported and uninstalled. The card's "Not installed" names the disc's own version (US 1.02, European 1.10).
+- The install failure and check texts are proper Chinese / English now (an English "installed, but ..." could show, and "Not the
+  supported build:" with nothing after it); the install-done line no longer always says "4 bundled programs".
 
 ### Inside (nothing a player sees)
 
@@ -172,6 +205,10 @@ Told by the SHA-256 of `default.xbe`; all of these are new:
   European disc and nothing installed: all 9 put the right files on; installing from the image gives byte-identical files to the
   folder. Afterwards the US disc starts 1.06.04 and the European 1.14.05; all 5 contents pass their signature check.
 - **Japanese demo**: played to the waterfall stage, 200 s without faults; the launcher installs 37 files, about 0.9 GB, from the 7.8 GB image.
+- **The image check**: 12 images and files at hand (Black's US, Hurricane x2.1, Japan / Korea and European releases; 2004's European disc
+  and Japanese demo; both packs images; the Insignia setup disc, a Black press prototype, DOA2U, a zip) all told right, nothing written;
+  the pictures looked at in Chinese and English. Both packs images install byte-identical files for the US and the European disc
+  (1.06.04 + 5 contents, 1.14.05 + 5 contents); a game image given as the packs installer is turned away.
 - **Performance** (Iris Xe iGPU, empty caches, 2.3.1.2 and 3.0.0 alternated, two rounds, 4 runs each): Black's attract demo, 160 s,
   game speed 93.30% vs 93.28%, average frame 4.46 vs 4.46 ms; 2004's opening, 44 s, 100% vs 100%, 2.31 vs 2.27 ms. Nothing slower.
 - **Not tested** (needs online play, or not at hand):

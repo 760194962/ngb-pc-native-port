@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cwctype>
+#include <functional>
 #include <iterator>
 #include <vector>
 
@@ -188,57 +189,55 @@ bool is_ng04_update(const std::string &hash, unsigned bit = ~0u)
     return false;
 }
 
-} // namespace
-
-uint64_t image_size(const std::wstring &iso, std::wstring *error)
+// The check of a copy, wherever its files are: hash_of(name, &sha256) gives a file's SHA-256, false when it is not there
+GameCheck check_files(const std::function<bool(const std::wstring &, std::string *)> &hash_of)
 {
-    std::vector<Entry> files;
-    if (!list(iso, files, error)) return 0;
-    uint64_t total = 0;
-    for (const Entry &e : files)
-        if (!e.dir) total += e.size;
-    return total;
-}
-
-bool check_game(const std::wstring &dir, std::wstring *detail, Edition *edition)
-{
-    if (edition) *edition = Edition::None;
-    std::wstring xbe = dir + L"\\default.xbe";
-    if (GetFileAttributesW(xbe.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        *detail = L"default.xbe: missing";
-        return false;
+    GameCheck c;
+    std::string hash;
+    if (!hash_of(L"default.xbe", &hash)) {
+        c.detail = L"default.xbe: missing";
+        return c;
     }
-    std::string hash = sha256_file(xbe);
     const auto *main = std::find_if(std::begin(kKnown), std::end(kKnown), [&](const auto &k) { return k.need == Main && hash == k.sha256; });
     const auto *ed = main == std::end(kKnown) ? std::end(kEditions)
                                               : std::find_if(std::begin(kEditions), std::end(kEditions), [&](const auto &e) { return e.bit == main->editions; });
     if (ed == std::end(kEditions)) {
-        *detail = L"default.xbe: another build";
-        return false;
+        c.fault = Fault::UnknownXbe;
+        c.detail = L"default.xbe: another build";
+        return c;
     }
+    c.edition = ed->edition;
     const std::vector<std::wstring> files = bundled_files(ed->bit);
     for (const std::wstring &f : files) {
-        std::wstring p = dir + L"\\" + f;
-        const bool there = GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES;
-        if (is_ng04(ed->edition)) { // (its messages as they were)
-            if (!there || !known_for(f, sha256_file(p), ed->bit)) {
-                *detail = f + L": missing or another build";
-                return false;
-            }
-            continue;
+        c.file = f;
+        if (!hash_of(f, &hash)) {
+            c.fault = Fault::MissingFile;
+            c.detail = f + L": missing";
+            return c;
         }
-        if (!there) {
-            *detail = f + L": missing";
-            return false;
-        }
-        if (!known_for(f, sha256_file(p), ed->bit)) {
-            *detail = f + L": another build";
-            return false;
+        if (!known_for(f, hash, ed->bit)) {
+            c.fault = Fault::OtherFile;
+            c.detail = f + L": another build";
+            return c;
         }
     }
-    *detail = std::wstring(ed->name) + L": default.xbe + " + std::to_wstring(files.size());
-    if (edition) *edition = ed->edition;
-    return true;
+    c.file.clear();
+    c.fault = Fault::Ok;
+    c.detail = std::wstring(ed->name) + L": default.xbe + " + std::to_wstring(files.size());
+    return c;
+}
+
+} // namespace
+
+GameCheck check_game(const std::wstring &dir)
+{
+    return check_files([&](const std::wstring &name, std::string *hash) {
+        std::wstring p = dir + L"\\" + name;
+        DWORD a = GetFileAttributesW(p.c_str());
+        if (a == INVALID_FILE_ATTRIBUTES || (a & FILE_ATTRIBUTE_DIRECTORY)) return false;
+        *hash = sha256_file(p);
+        return true;
+    });
 }
 
 static bool is_file(const std::wstring &p)
@@ -473,17 +472,16 @@ static std::wstring lower(std::wstring s)
     return s;
 }
 
-bool install_dlc(const std::wstring &src, const std::wstring &hdd, Edition edition, bool *update, std::wstring *error)
+// An installer's title updates: each folder named $u (v1), uNTSC or uPAL (v2) holding a default.xbe that is a known
+// 2004 title update (shared/known_xbes.inc)
+struct UpdateDir {
+    std::wstring dir;  // relative, with its backslash
+    std::wstring root; // the folder holding it (the installer's "content"), lower case, with its backslash
+    std::string hash;  // its default.xbe's SHA-256
+};
+static std::vector<UpdateDir> update_dirs(const DlcSource &s)
 {
-    *update = false;
-    DlcSource s;
-    if (!open_source(src, s, error)) return false;
-    // Each title update folder: one holding a default.xbe that is a known title update ($u, uNTSC, uPAL); this
-    // edition's is copied (shared/known_xbes.inc), never another's
-    const auto ed = std::find_if(std::begin(kEditions), std::end(kEditions), [&](const auto &e) { return e.edition == edition; });
-    std::wstring update_dir; // relative, with its backslash
-    bool any_update = false;
-    std::vector<std::wstring> roots; // the folders holding the update folders (the installer's "content")
+    std::vector<UpdateDir> out;
     for (const Entry &e : s.files) {
         std::wstring p = lower(e.path);
         if (p.size() < 12 || p.compare(p.size() - 12, 12, L"\\default.xbe")) continue;
@@ -491,10 +489,49 @@ bool install_dlc(const std::wstring &src, const std::wstring &hdd, Edition editi
         name = name.substr(name.find_last_of(L'\\') + 1);
         if (name != L"$u" && name != L"untsc" && name != L"upal") continue;
         std::string hash = source_sha256(s, e);
-        if (!is_ng04_update(hash)) continue;
-        any_update = true;
-        roots.push_back(dir.substr(0, dir.size() - name.size() - 1));
-        if (ed != std::end(kEditions) && is_ng04_update(hash, ed->bit)) update_dir = e.path.substr(0, dir.size());
+        if (is_ng04_update(hash)) out.push_back({e.path.substr(0, dir.size()), dir.substr(0, dir.size() - name.size() - 1), hash});
+    }
+    return out;
+}
+
+ImageInfo identify_image(const std::wstring &iso)
+{
+    ImageInfo info;
+    DlcSource s;
+    std::wstring error;
+    if (!open_source(iso, s, &error) || !s.folder.empty()) return info;
+    for (const Entry &e : s.files) info.bytes += e.size;
+    info.kind = ImageKind::Other;
+    info.check = check_files([&](const std::wstring &name, std::string *hash) {
+        for (const Entry &e : s.files)
+            if (!_wcsicmp(e.path.c_str(), name.c_str())) {
+                *hash = source_sha256(s, e);
+                return !hash->empty();
+            }
+        return false;
+    });
+    if (info.check.fault != Fault::NoXbe && info.check.fault != Fault::UnknownXbe) info.kind = ImageKind::Game;
+    else if (!update_dirs(s).empty()) info.kind = ImageKind::DlcInstaller;
+    return info;
+}
+
+DlcResult install_dlc(const std::wstring &src, const std::wstring &hdd, Edition edition)
+{
+    DlcResult r;
+    DlcSource s;
+    if (!open_source(src, s, &r.error)) { // a file that is no Xbox disc image
+        r.state = DlcResult::NotInstaller;
+        return r;
+    }
+    // This edition's title update is copied, never another's
+    const auto ed = std::find_if(std::begin(kEditions), std::end(kEditions), [&](const auto &e) { return e.edition == edition; });
+    std::wstring update_dir; // relative, with its backslash
+    const std::vector<UpdateDir> updates = update_dirs(s);
+    const bool any_update = !updates.empty();
+    std::vector<std::wstring> roots; // the folders holding the update folders (the installer's "content")
+    for (const UpdateDir &u : updates) {
+        roots.push_back(u.root);
+        if (ed != std::end(kEditions) && is_ng04_update(u.hash, ed->bit)) update_dir = u.dir;
     }
     // The packs: every content folder in the $c (v1) or c (v2) beside the update folders, or anywhere when there are
     // none (a folder exported with the packs only)
@@ -515,25 +552,27 @@ bool install_dlc(const std::wstring &src, const std::wstring &hdd, Edition editi
         if (at != std::wstring::npos && e.path.find(L'\\', at) != std::wstring::npos) packs.push_back({&e, e.path.substr(at)});
     }
     if (!any_update && packs.empty()) {
-        *error = L"no Hurricane Packs installer here (content\\$u and $c, or content\\uNTSC, uPAL and c)";
-        return false;
+        r.state = DlcResult::NotInstaller;
+        r.error = L"no Hurricane Packs installer here (content\\$u and $c, or content\\uNTSC, uPAL and c)";
+        return r;
     }
     std::wstring t = ng04_tdata(hdd);
     if (!update_dir.empty()) {
         // the update replaces the one installed (its files, of whichever edition, all of them)
         if (is_dir(t + L"\\$u") && !remove_tree(t + L"\\$u")) {
-            *error = L"cannot delete " + t + L"\\$u (is the game running?)";
-            return false;
+            r.error = L"cannot delete " + t + L"\\$u (is the game running?)";
+            return r;
         }
         for (const Entry &e : s.files)
             if (e.path.size() > update_dir.size() && !lower(e.path).compare(0, update_dir.size(), lower(update_dir)) &&
-                !copy_out(s, e, t + L"\\$u\\" + e.path.substr(update_dir.size()), error))
-                return false;
-        *update = true;
+                !copy_out(s, e, t + L"\\$u\\" + e.path.substr(update_dir.size()), &r.error))
+                return r;
+        r.update = true;
     }
     for (const auto &p : packs)
-        if (!copy_out(s, *p.first, t + L"\\$c\\" + p.second, error)) return false;
-    return true;
+        if (!copy_out(s, *p.first, t + L"\\$c\\" + p.second, &r.error)) return r;
+    r.state = DlcResult::Done;
+    return r;
 }
 
 bool export_dlc(const std::wstring &hdd, const std::wstring &dest, std::wstring *made, std::wstring *error)
@@ -563,6 +602,7 @@ void extract(const std::wstring &iso, const std::wstring &dest, Progress &p)
         p.state = 3;
     };
     p.state = 1;
+    p.check_failed = false;
     std::vector<Entry> files;
     std::wstring error;
     if (!list(iso, files, &error)) return fail(error);
@@ -611,8 +651,12 @@ void extract(const std::wstring &iso, const std::wstring &dest, Progress &p)
         p.state = 4;
         return;
     }
-    std::wstring detail;
-    if (!check_game(dest, &detail)) return fail(L"installed, but " + detail);
+    // the copy checked as it is on disk (the image was checked before: this catches a bad write)
+    const GameCheck c = check_game(dest);
+    if (!c.ok()) {
+        p.check_failed = true;
+        return fail(c.detail);
+    }
     p.state = 2;
 }
 
