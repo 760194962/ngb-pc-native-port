@@ -22,7 +22,7 @@ import re
 import sys
 
 XBES = ['NinjaTomoe', 'NinjaTrilogy', 'NinjaFCJ', 'NinjaFCU', 'NG04TU', 'NG04DISC', 'NG04DL', 'NG04UP', 'XOD', 'EU', 'NG04EU', 'NG04EUTomoe',
-        'NG04EUTU']
+        'NG04EUTU', 'NG04JPD']
 # where each XBE is, relative to the work dir (default: ../game/x21/<name>.xbe). NG04TU: Ninja Gaiden (2004) title
 # update 1.06.04 (TDATA/54430003/$u/default.xbe), the main program the Hurricane Packs need; NG04DISC: its disc program
 # 1.02.04, run when the update is not installed; NG04DL: the disc's downloader.xbe (the XDK content downloader the
@@ -43,10 +43,13 @@ XBE_PATHS = {'NG04TU': os.path.join('ng04', 'tu_default.xbe'), 'NG04DISC': os.pa
              'NG04EUTU': os.path.join('ng04eutu', 'eutu_default.xbe'),
              # its SNES trilogy programs (Japanese, US), builds of their own like it: tables by name as the bundled programs'.
              # Its NinjaTrilogy.xbe has the same tables at the same addresses (checked: every table the same), so it uses these
-             'NG04EUTomoe': os.path.join('ng04eu', 'eu_NinjaTomoe.xbe')}
+             'NG04EUTomoe': os.path.join('ng04eu', 'eu_NinjaTomoe.xbe'),
+             # NG04JPD: the Japanese shop demo ("Ninja Gaiden (Japan) (Demo)", title 54438003, 1.00.32, 2004-01-21), a build of
+             # its own a month before the US disc
+             'NG04JPD': os.path.join('ng04jpd', 'jpd_default.xbe')}
 # Builds of x2.1's own libraries (same code at other addresses): their entries and D3D data layout are x2.1's, carried
 # over by code matching (tools/x21_map.py), so the register conventions verified on x2.1 hold.
-FROM_X21 = {'NG04TU', 'NG04DISC', 'EU', 'NG04EU', 'NG04EUTU'}
+FROM_X21 = {'NG04TU', 'NG04DISC', 'EU', 'NG04EU', 'NG04EUTU', 'NG04JPD'}
 
 
 def xbe_file(work, x):

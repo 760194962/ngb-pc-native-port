@@ -30,9 +30,10 @@ uint64_t image_size(const std::wstring &iso, std::wstring *error);
 // Japanese / English, the basic edition x2 (Chinese / English), the original US release they are all made from and
 // the Japan / Korea release (the US build signed for its region), the European release (compiled anew, five languages);
 // and Ninja Gaiden (2004)'s discs (Ng04, Ng04Europe), a game of its own in the launcher.
-enum class Edition { None, X21, X21Jp, BasicX2, Us, Ng04, JapanKorea, Europe, Ng04Europe };
-// Whether an edition is Ninja Gaiden (2004)'s (the US disc or the European one), not Black's
-inline bool is_ng04(Edition e) { return e == Edition::Ng04 || e == Edition::Ng04Europe; }
+// Ng04JpDemo: 2004's Japanese shop demo (one stage, no saves, no Xbox Live: no Hurricane Packs).
+enum class Edition { None, X21, X21Jp, BasicX2, Us, Ng04, JapanKorea, Europe, Ng04Europe, Ng04JpDemo };
+// Whether an edition is Ninja Gaiden (2004)'s (the US disc, the European one, the Japanese demo), not Black's
+inline bool is_ng04(Edition e) { return e == Edition::Ng04 || e == Edition::Ng04Europe || e == Edition::Ng04JpDemo; }
 
 // Whether dir holds a supported build: default.xbe and the programs it launches, with their known SHA-256 (the
 // Hurricane editions: four; the basic edition and the US release: the two arcade programs). *detail: what was found (or
@@ -51,11 +52,16 @@ struct DlcStatus {
 };
 DlcStatus dlc_status(const std::wstring &hdd);
 
-// Copies the Hurricane Packs' installer content (its folder "Ninja Gaiden DLC Installer", its "content" folder, or a
-// folder holding $u and $c) into <hdd>\Partition1\TDATA\54430003. The packs ($c) always; the title update ($u, the
-// US disc's 1.06.04) only for the edition it updates (shared/known_xbes.inc), so it never takes the place of the
-// European disc's own update (Edition::None: as before, the update too). *update: whether the update was copied. The game
-// program signs the packs for the console at start (loader kernel/k_content.cpp). *error: why not.
+// Copies a Hurricane Packs installer's content into <hdd>\Partition1\TDATA\54430003. src: an extracted folder (anywhere
+// above its "content") or the installer's disc image (.iso, read in place). Two installers are known:
+//   "Ninja Gaiden DLC Installer" (v1): content\$u (the US update 1.06.04) and content\$c\<id> (the hard disk's layout;
+//     export_dlc writes it too)
+//   "Ninja Gaiden DLC" (Downloadable Content Installer v2; also the "Ninja Gaiden UPD&DLC" image): content\uNTSC (the US
+//     update 1.06.04), content\uPAL (the European update 1.14.05), content\c\<id> (packs 1 and 2, three tournament
+//     notices)
+// The packs always; a title update only the edition's own (shared/known_xbes.inc: never another edition's, none for an
+// unknown edition or the demo), replacing the one installed. *update: whether an update was copied. The game program
+// signs the packs for the console at start (loader kernel/k_content.cpp). *error: why not.
 bool install_dlc(const std::wstring &src, const std::wstring &hdd, Edition edition, bool *update, std::wstring *error);
 
 // What is installed there, to uninstall: the title update (id "$u", no name: the launcher names it) first, then each

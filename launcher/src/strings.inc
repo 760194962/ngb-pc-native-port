@@ -376,10 +376,10 @@ X(AboutTitle, L"忍者龙剑传 黑之章 / 忍者龙剑传（2004）· PC 原�
   L"Ninja Gaiden Black / Ninja Gaiden (2004) \u00B7 native PC port")
 X(AboutDesc, L"《忍者龙剑传 黑之章》与《忍者龙剑传》（2004）（均为初代 Xbox）的非官方 Windows 原生移植，在左上角切换。"
     L"黑之章：美版、日韩版、欧版原版，基本版 va\u2011zh\u2011x2，飓风版 vb\u2011zh\u2011x2.1 / vb\u2011jp\u2011x2.1。"
-    L"2004：美版、欧版光盘（含 Redump 完整镜像），可选装飓风包。需要你自己合法取得的游戏镜像。",
+    L"2004：美版、欧版光盘（含 Redump 完整镜像）、日版店头体验版，可选装飓风包。需要你自己合法取得的游戏镜像。",
   L"An unofficial native Windows port of Ninja Gaiden Black and Ninja Gaiden (2004) for the original Xbox; switch at the top "
     L"left. Black: the US, Japan / Korea and European releases, va\u2011zh\u2011x2 (Chinese / English), Hurricane vb\u2011zh\u2011x2.1 (Chinese / English), "
-    L"vb\u2011jp\u2011x2.1 (Japanese / English). 2004: the US or European disc (Redump too), optional Hurricane Packs. Your own legally obtained game image is required.")
+    L"vb\u2011jp\u2011x2.1 (Japanese / English). 2004: the US or European disc (Redump too), the Japanese shop demo, optional Hurricane Packs. Your own legally obtained game image is required.")
 X(AboutVersionLabel, L"版本",
   L"Version")
 X(AboutVersion, L"启动器 %ls · 游戏程序 %ls",
@@ -790,6 +790,8 @@ X(GameCheckedNg04, L"已核对：忍者龙剑传（2004）光盘版（default.xb
   L"Checked: Ninja Gaiden (2004), the disc (default.xbe and 2 bundled programs)")
 X(GameCheckedNg04Eu, L"已核对：忍者龙剑传（2004）欧版光盘（default.xbe 与 2 个附带程序）",
   L"Checked: Ninja Gaiden (2004), the European disc (default.xbe and 2 bundled programs)")
+X(GameCheckedNg04JpDemo, L"已核对：忍者龙剑传（2004）日版店头体验版（default.xbe，没有附带程序）",
+  L"Checked: Ninja Gaiden (2004), the Japanese shop demo (default.xbe, no bundled programs)")
 X(GameIsNg04, L"这是忍者龙剑传（2004）：请在左上角切换到「2004」",
   L"This is Ninja Gaiden (2004): switch to 2004 at the top left")
 X(GameIsBlack, L"这是黑之章：请在左上角切换到「黑之章」",
@@ -816,16 +818,20 @@ X(DlcPack1, L"飓风包 1",
   L"Hurricane Pack 1")
 X(DlcPack2, L"飓风包 2",
   L"Hurricane Pack 2")
-X(DlcDone, L"飓风包已安装。开始游戏时会自动运行 1.06 更新版。",
-  L"Installed. The game now starts with the 1.06 update.")
-X(DlcDonePacksOnly, L"飓风包已安装（美版 1.06 更新没装：欧版联网时自己更新）",
-  L"Packs installed (not the US update 1.06: the European disc updates online)")
+X(DlcDone, L"飓风包已安装。开始游戏时会自动运行%s。",
+  L"Installed. The game now starts with the %s.")
+X(DlcDonePacksOnly, L"飓风包已安装（安装包里没有当前光盘的更新：联网开始游戏时自己更新）",
+  L"Packs installed (no update for this disc in it: the game updates itself online)")
+X(DlcDemo, L"体验版没有联网与追加内容",
+  L"The demo has no online play or extra content")
+X(DlcChooseFolder, L"选择文件夹…",
+  L"Choose folder\u2026")
 X(DlcFailed, L"安装失败：",
   L"Could not install: ")
-X(HelpDlc, L"飓风包是 2004 年在 Xbox Live 上免费发布的追加内容（新关卡、新敌人、新武器与服装），配合「忍者大师锦标赛」。它带着游戏的 1.06 更新版。\n\n先把「Ninja Gaiden DLC Installer.rar」解压，再点「选择文件夹…」选解压出来的文件夹（选「Ninja Gaiden DLC Installer」或里面的「content」都可以），然后点「安装飓风包」。它会装进存档所在的 Xbox 硬盘（TDATA\\54430003），和真机一样。\n\n装了：开始游戏时自动运行 1.06 更新版；游戏每次启动时会按本机密钥给飓风包签名，所以不会提示「内容损坏」。锦标赛菜单需要联网：先在「联网」页配好 Insignia。\n\n没装：运行光盘原版 1.02，可以正常单机游玩。\n\n欧版光盘：安装包里的 1.06 更新是美版的，不会装上；欧版联网开始游戏时会自己更新到 1.14（和原机一样），飓风包也可以在锦标赛的「NEW NOTICE!」里联网下载。",
-  L"The Hurricane Packs were free downloads on Xbox Live in 2004 (new stages, enemies, weapons and costumes), played in the Master Ninja Tournament. They bring the game\u2019s 1.06 update.\n\nExtract \u201CNinja Gaiden DLC Installer.rar\u201D first, then choose the extracted folder with \u201CChoose folder\u201D (\u201CNinja Gaiden DLC Installer\u201D or the \u201Ccontent\u201D inside it) and press Install. They go onto the Xbox hard disk with the saves (TDATA\\54430003), as on the console.\n\nInstalled: the game starts with the 1.06 update, and signs the packs for this console each time it starts, so they are not \u201Cdamaged\u201D. The tournament needs online play: set up Insignia on the Online page first.\n\nNot installed: the disc\u2019s 1.02 runs, fine for playing on your own.\n\nThe European disc: the package\u2019s update 1.06 is the US one and is left out; the European disc updates itself to 1.14 when it starts online (as on the console), and the packs also download in the tournament\u2019s \u201CNEW NOTICE!\u201D.")
-X(HelpFromImageNg04, L"选择你自己的《忍者龙剑传》（2004，初代 Xbox）光盘镜像（.iso）。extract-xiso 做的精简镜像和完整的 redump 镜像都可以。\n\n安装会把镜像里的全部文件（约 5.9 GB）写到下方「游戏安装路径」的文件夹（默认是启动器旁边的 game_ng04，和黑之章分开），写完后核对 default.xbe 与 2 个附带程序（SFC 三部曲，日版、美版各一）的 SHA-256。\n\n安装中可以随时取消；核对通过后，可以把镜像移到回收站来节省空间。飓风包在下方单独安装。",
-  L"Choose your own disc image (.iso) of NINJA GAIDEN (2004, the original Xbox). Both an extract-xiso image and a full redump image will do.\n\nInstalling writes every file of the image (about 5.9 GB) to the game folder below (by default game_ng04 next to the launcher, apart from Black), then checks the SHA-256 of default.xbe and the 2 bundled programs (the SNES trilogy, a Japanese and a US build).\n\nYou can cancel at any time; once the check passes you can move the image to the Recycle Bin. The Hurricane Packs install below.")
+X(HelpDlc, L"飓风包是 2004 年在 Xbox Live 上免费发布的追加内容（新关卡、新敌人、新武器与服装），配合「忍者大师锦标赛」，并带着游戏的更新版（美版 1.06、欧版 1.14）。\n\n支持两种安装包：\n\u2022 「Ninja Gaiden DLC Installer」（第一版）：解压后点「选择文件夹…」选它（或里面的「content」）。只带美版更新 1.06。\n\u2022 「Ninja Gaiden DLC」（第二版，Downloadable Content Installer v2；也有做成镜像的「Ninja Gaiden UPD&DLC」）：选解压出来的文件夹，或者点「选择镜像…」直接选 .iso，不用解压。带美版 1.06、欧版 1.14 两个更新，以及飓风包 1、2 和三条锦标赛通知。\n\n然后点「安装飓风包」。它会装进存档所在的 Xbox 硬盘（TDATA\\54430003），和真机一样。只装当前光盘自己的更新（美版装 1.06，欧版装 1.14），另一个版本的不装；飓风包内容两个版本通用。\n\n装了：开始游戏时自动运行更新版；游戏每次启动时会按本机密钥给飓风包签名，所以不会提示「内容损坏」。锦标赛菜单需要联网：先在「联网」页配好 Insignia。\n\n没装：运行光盘原版（美版 1.02、欧版 1.10），可以正常单机游玩。欧版用第一版安装包时只装上飓风包；欧版联网开始游戏时会自己更新到 1.14（和原机一样），飓风包也可以在锦标赛的「NEW NOTICE!」里联网下载。\n\n日版店头体验版没有联网与追加内容，不用安装。",
+  L"The Hurricane Packs were free downloads on Xbox Live in 2004 (new stages, enemies, weapons and costumes), played in the Master Ninja Tournament; they come with the game\u2019s update (US 1.06, European 1.14).\n\nTwo installers work:\n\u2022 \u201CNinja Gaiden DLC Installer\u201D (the first): extract it, then pick it (or the \u201Ccontent\u201D inside) with \u201CChoose folder\u201D. It has the US update 1.06 only.\n\u2022 \u201CNinja Gaiden DLC\u201D (the second, Downloadable Content Installer v2; also as the image \u201CNinja Gaiden UPD&DLC\u201D): pick the extracted folder, or pick the .iso itself with \u201CChoose image\u201D, no extracting. It has both updates (US 1.06, European 1.14), Hurricane Packs 1 and 2 and three tournament notices.\n\nThen press Install. They go onto the Xbox hard disk with the saves (TDATA\\54430003), as on the console. Only the installed disc\u2019s own update goes on (the US disc 1.06, the European 1.14), never the other one; the packs serve both.\n\nInstalled: the game starts with the update, and signs the packs for this console each time it starts, so they are not \u201Cdamaged\u201D. The tournament needs online play: set up Insignia on the Online page first.\n\nNot installed: the disc\u2019s own version runs (US 1.02, European 1.10), fine for playing on your own. With the first installer the European disc gets the packs only; it updates itself to 1.14 when it starts online (as on the console), and the packs also download in the tournament\u2019s \u201CNEW NOTICE!\u201D.\n\nThe Japanese shop demo has no online play and no extra content: nothing to install.")
+X(HelpFromImageNg04, L"选择你自己的《忍者龙剑传》（2004，初代 Xbox）光盘镜像（.iso）。extract-xiso 做的精简镜像和完整的 redump 镜像都可以。\n\n安装会把镜像里的全部文件（约 5.9 GB）写到下方「游戏安装路径」的文件夹（默认是启动器旁边的 game_ng04，和黑之章分开），写完后核对 default.xbe 与 2 个附带程序（SFC 三部曲，日版、美版各一）的 SHA-256。日版店头体验版（redump 镜像约 7.8 GB，实际文件约 0.9 GB）只有 default.xbe。\n\n安装中可以随时取消；核对通过后，可以把镜像移到回收站来节省空间。飓风包在下方单独安装。",
+  L"Choose your own disc image (.iso) of NINJA GAIDEN (2004, the original Xbox). Both an extract-xiso image and a full redump image will do.\n\nInstalling writes every file of the image (about 5.9 GB) to the game folder below (by default game_ng04 next to the launcher, apart from Black), then checks the SHA-256 of default.xbe and the 2 bundled programs (the SNES trilogy, a Japanese and a US build). The Japanese shop demo (a 7.8 GB redump image, about 0.9 GB of files) has default.xbe only.\n\nYou can cancel at any time; once the check passes you can move the image to the Recycle Bin. The Hurricane Packs install below.")
 X(NoXreviveNg04, L"xRevive 导入导出只用于黑之章。",
   L"xRevive import and export are for Black only.")
 // the Saves page: re-signing
@@ -858,8 +864,8 @@ X(UninstallNone, L"没有已安装的内容",
   L"Nothing installed")
 X(AskUninstallTitle, L"卸载这项内容？",
   L"Uninstall this content?")
-X(AskUninstall, L"从游戏硬盘上删除「%s」（%s）。\n\n更新 1.06 和飓风包随时可以用上面的「安装飓风包」装回来（欧版的更新 1.14 在联网开始游戏时自动装回）；在游戏里下载的通知等内容，可以在忍者大师锦标赛的「NEW NOTICE!」里重新下载。",
-  L"Deletes “%s” (%s) from the game’s hard disk.\n\nUpdate 1.06 and the Hurricane Packs come back with Install above at any time (the European disc\u2019s update 1.14 comes back when it starts online); notices and other content downloaded in the game download again from “NEW NOTICE!” in the Master Ninja Tournament.")
+X(AskUninstall, L"从游戏硬盘上删除「%s」（%s）。\n\n更新和飓风包随时可以用上面的「安装飓风包」装回来（欧版的更新 1.14 也会在联网开始游戏时自动装回）；在游戏里下载的通知等内容，可以在忍者大师锦标赛的「NEW NOTICE!」里重新下载。",
+  L"Deletes “%s” (%s) from the game’s hard disk.\n\nThe updates and the Hurricane Packs come back with Install above at any time (the European disc\u2019s update 1.14 also comes back when it starts online); notices and other content downloaded in the game download again from “NEW NOTICE!” in the Master Ninja Tournament.")
 X(UninstallDone, L"已卸载：%s",
   L"Uninstalled: %s")
 X(UninstallFailed, L"卸载失败：%s",

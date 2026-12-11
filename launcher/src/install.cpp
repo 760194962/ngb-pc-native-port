@@ -127,6 +127,7 @@ enum : unsigned {
     E_JK = 1u << 5,      // Ninja Gaiden Black's Japan / Korea release
     E_EU = 1u << 6,      // Ninja Gaiden Black's European release
     E_NG04EU = 1u << 7,  // Ninja Gaiden (2004)'s European disc
+    E_NG04JPD = 1u << 8, // Ninja Gaiden (2004)'s Japanese shop demo
     E_NGB_US_BASED = E_X21 | E_X21JP | E_BASICX2 | E_US,
 };
 enum Need { Main, Bundled, Other, TitleUpdate };
@@ -149,6 +150,7 @@ const struct {
     {E_X21, Edition::X21, L"x2.1 zh"}, {E_X21JP, Edition::X21Jp, L"x2.1 jp"}, {E_BASICX2, Edition::BasicX2, L"x2 basic"},
     {E_US, Edition::Us, L"US"},        {E_NG04, Edition::Ng04, L"NG2004"}, {E_JK, Edition::JapanKorea, L"Japan / Korea"},
     {E_EU, Edition::Europe, L"Europe"},        {E_NG04EU, Edition::Ng04Europe, L"NG2004 Europe"},
+    {E_NG04JPD, Edition::Ng04JpDemo, L"NG2004 Japan demo"},
 };
 
 // The programs an edition must have beside default.xbe, in the list's order, each once
@@ -385,29 +387,152 @@ static bool copy_tree(const std::wstring &from, const std::wstring &to, std::wst
     return ok;
 }
 
+// The Hurricane Packs' installers as a list of files: an extracted folder, or the installer as an Xbox disc image (its
+// files read from the image, nothing extracted first). Paths relative, with backslashes; Entry::offset 0 for a folder's.
+struct DlcSource {
+    std::wstring folder, image; // one of them
+    std::vector<Entry> files;
+};
+
+static void list_folder(const std::wstring &root, const std::wstring &rel, std::vector<Entry> &out, int depth)
+{
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((root + L"\\" + rel + L"*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE || depth > 16) return;
+    do {
+        if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+        std::wstring p = rel + fd.cFileName;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) list_folder(root, p + L"\\", out, depth + 1);
+        else out.push_back({p, 0, fd.nFileSizeLow, false});
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+}
+
+static bool open_source(const std::wstring &src, DlcSource &s, std::wstring *error)
+{
+    if (is_dir(src)) {
+        s.folder = src;
+        list_folder(src, L"", s.files, 0);
+        return true;
+    }
+    s.image = src;
+    std::vector<Entry> all;
+    if (!list(src, all, error)) return false;
+    for (const Entry &e : all)
+        if (!e.dir) s.files.push_back(e);
+    return true;
+}
+
+// A file of the source copied to dst (its folder made)
+static bool copy_out(const DlcSource &s, const Entry &e, const std::wstring &dst, std::wstring *error)
+{
+    size_t slash = dst.find_last_of(L'\\');
+    if (!make_dirs(dst.substr(0, slash))) {
+        *error = L"cannot make " + dst.substr(0, slash);
+        return false;
+    }
+    if (!s.folder.empty()) {
+        std::wstring from = s.folder + L"\\" + e.path;
+        if (!CopyFileW(from.c_str(), dst.c_str(), FALSE)) {
+            *error = L"cannot copy " + from;
+            return false;
+        }
+        SetFileAttributesW(dst.c_str(), FILE_ATTRIBUTE_NORMAL); // a read-only source stays writable here (the signature)
+        return true;
+    }
+    HANDLE h = CreateFileW(s.image.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    HANDLE o = h == INVALID_HANDLE_VALUE ? INVALID_HANDLE_VALUE
+                                         : CreateFileW(dst.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    bool ok = o != INVALID_HANDLE_VALUE;
+    std::vector<uint8_t> buf(4 << 20);
+    for (uint64_t done = 0; ok && done < e.size;) {
+        DWORD n = (DWORD)std::min<uint64_t>(buf.size(), e.size - done), put = 0;
+        ok = read_at(h, e.offset + done, buf.data(), n) && WriteFile(o, buf.data(), n, &put, nullptr) && put == n;
+        done += n;
+    }
+    if (o != INVALID_HANDLE_VALUE) CloseHandle(o);
+    if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    if (!ok) *error = L"cannot copy " + e.path + L" out of the image";
+    return ok;
+}
+
+static std::string source_sha256(const DlcSource &s, const Entry &e)
+{
+    if (!s.folder.empty()) return sha256_file(s.folder + L"\\" + e.path);
+    HANDLE h = CreateFileW(s.image.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return "";
+    std::vector<uint8_t> b(e.size);
+    bool ok = read_at(h, e.offset, b.data(), e.size);
+    CloseHandle(h);
+    return ok ? sha256_hex(b) : "";
+}
+
+static std::wstring lower(std::wstring s)
+{
+    for (wchar_t &c : s) c = (wchar_t)towlower(c);
+    return s;
+}
+
 bool install_dlc(const std::wstring &src, const std::wstring &hdd, Edition edition, bool *update, std::wstring *error)
 {
     *update = false;
-    std::wstring content;
-    for (const std::wstring &c : {src + L"\\content", src + L"\\Ninja Gaiden DLC Installer\\content", src})
-        if (is_dir(c + L"\\$u") || is_dir(c + L"\\$c")) {
-            content = c;
-            break;
-        }
-    if (content.empty()) {
-        *error = L"no $u / $c folder";
-        return false;
+    DlcSource s;
+    if (!open_source(src, s, error)) return false;
+    // Each title update folder: one holding a default.xbe that is a known title update ($u, uNTSC, uPAL); this
+    // edition's is copied (shared/known_xbes.inc), never another's
+    const auto ed = std::find_if(std::begin(kEditions), std::end(kEditions), [&](const auto &e) { return e.edition == edition; });
+    std::wstring update_dir; // relative, with its backslash
+    bool any_update = false;
+    std::vector<std::wstring> roots; // the folders holding the update folders (the installer's "content")
+    for (const Entry &e : s.files) {
+        std::wstring p = lower(e.path);
+        if (p.size() < 12 || p.compare(p.size() - 12, 12, L"\\default.xbe")) continue;
+        std::wstring dir = p.substr(0, p.size() - 11), name = dir.substr(0, dir.size() - 1);
+        name = name.substr(name.find_last_of(L'\\') + 1);
+        if (name != L"$u" && name != L"untsc" && name != L"upal") continue;
+        std::string hash = source_sha256(s, e);
+        if (!is_ng04_update(hash)) continue;
+        any_update = true;
+        roots.push_back(dir.substr(0, dir.size() - name.size() - 1));
+        if (ed != std::end(kEditions) && is_ng04_update(hash, ed->bit)) update_dir = e.path.substr(0, dir.size());
     }
-    if (!is_file(content + L"\\$u\\default.xbe") || !is_ng04_update(sha256_file(content + L"\\$u\\default.xbe"))) {
-        *error = L"$u\\default.xbe: missing or another build";
+    // The packs: every content folder in the $c (v1) or c (v2) beside the update folders, or anywhere when there are
+    // none (a folder exported with the packs only)
+    auto pack_rel = [&](const std::wstring &p) -> size_t { // where the content id starts, or npos
+        std::wstring l = lower(p);
+        for (const wchar_t *c : {L"$c\\", L"c\\"})
+            for (size_t at = l.find(c); at != std::wstring::npos; at = l.find(c, at + 1)) {
+                if (at && l[at - 1] != L'\\') continue;
+                std::wstring before = l.substr(0, at);
+                if (!roots.empty() && std::find(roots.begin(), roots.end(), before) == roots.end()) continue;
+                return at + wcslen(c);
+            }
+        return std::wstring::npos;
+    };
+    std::vector<std::pair<const Entry *, std::wstring>> packs; // the file, its path under $c
+    for (const Entry &e : s.files) {
+        size_t at = pack_rel(e.path);
+        if (at != std::wstring::npos && e.path.find(L'\\', at) != std::wstring::npos) packs.push_back({&e, e.path.substr(at)});
+    }
+    if (!any_update && packs.empty()) {
+        *error = L"no Hurricane Packs installer here (content\\$u and $c, or content\\uNTSC, uPAL and c)";
         return false;
     }
     std::wstring t = ng04_tdata(hdd);
-    const auto ed = std::find_if(std::begin(kEditions), std::end(kEditions), [&](const auto &e) { return e.edition == edition; });
-    const bool ours = ed == std::end(kEditions) || is_ng04_update(sha256_file(content + L"\\$u\\default.xbe"), ed->bit);
-    if (ours && !copy_tree(content + L"\\$u", t + L"\\$u", error)) return false;
-    *update = ours;
-    if (is_dir(content + L"\\$c") && !copy_tree(content + L"\\$c", t + L"\\$c", error)) return false;
+    if (!update_dir.empty()) {
+        // the update replaces the one installed (its files, of whichever edition, all of them)
+        if (is_dir(t + L"\\$u") && !remove_tree(t + L"\\$u")) {
+            *error = L"cannot delete " + t + L"\\$u (is the game running?)";
+            return false;
+        }
+        for (const Entry &e : s.files)
+            if (e.path.size() > update_dir.size() && !lower(e.path).compare(0, update_dir.size(), lower(update_dir)) &&
+                !copy_out(s, e, t + L"\\$u\\" + e.path.substr(update_dir.size()), error))
+                return false;
+        *update = true;
+    }
+    for (const auto &p : packs)
+        if (!copy_out(s, *p.first, t + L"\\$c\\" + p.second, error)) return false;
     return true;
 }
 

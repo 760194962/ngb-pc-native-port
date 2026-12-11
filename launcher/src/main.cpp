@@ -152,7 +152,7 @@ enum {
     kHitWebsite = 490, kHitClearCache = 495, kHitOpenSaves = 500, kHitBackupNow, kHitOpenBackups, kHitPickXrevive, kHitImport, kHitExport, kHitRestore = 510,
     kHitOnline = 520, kHitPickEeprom = 530, kHitPickHdd, kHitImportXemu, kHitNewConsole, kHitRegister, kHitDashboard, kHitRebuildConsole, kHitDnsMode = 540, kHitNetCheck = 545, kHitInsignia, kHitDnsAddr, kHitDnsFind, kHitHelpRegister,
     kHitModule = 580, // + 0 Black, 1 Ninja Gaiden 2004
-    kHitPickDlc = 585, kHitInstallDlc, kHitHelpDlc, kHitExportDlc,
+    kHitPickDlc = 585, kHitInstallDlc, kHitHelpDlc, kHitExportDlc, kHitPickDlcImage,
     kHitResign = 590,
     kHitDupRemove = 1900, // + row of the Saves page's same-number list (App::dup_rows): its Remove
     kHitUninstall = 2000, // Ninja Gaiden 2004's content to uninstall: its drop-down list (+ 1 + row)
@@ -386,7 +386,8 @@ Str checked_text(install::Edition e)
     } kChecked[] = {{install::Edition::X21, Str::GameChecked},           {install::Edition::X21Jp, Str::GameCheckedJp},
                     {install::Edition::BasicX2, Str::GameCheckedBasic},  {install::Edition::Us, Str::GameCheckedUs},
                     {install::Edition::JapanKorea, Str::GameCheckedJk}, {install::Edition::Europe, Str::GameCheckedEu},
-                    {install::Edition::Ng04, Str::GameCheckedNg04},     {install::Edition::Ng04Europe, Str::GameCheckedNg04Eu}};
+                    {install::Edition::Ng04, Str::GameCheckedNg04},     {install::Edition::Ng04Europe, Str::GameCheckedNg04Eu},
+                    {install::Edition::Ng04JpDemo, Str::GameCheckedNg04JpDemo}};
     for (const auto &c : kChecked)
         if (c.edition == e) return c.text;
     return Str::GameChecked;
@@ -893,7 +894,13 @@ void install_dlc_now()
     bool ok = install::install_dlc(g.dlc_dir, save_hdd(), g.game_edition, &update, &err);
     SetCursor(old);
     g.dlc_read = false;
-    g.dlc_result = !ok ? std::wstring(S(Str::DlcFailed)) + err : std::wstring(S(update ? Str::DlcDone : Str::DlcDonePacksOnly));
+    if (!ok) g.dlc_result = std::wstring(S(Str::DlcFailed)) + err;
+    else if (!update) g.dlc_result = S(Str::DlcDonePacksOnly);
+    else {
+        wchar_t b[256];
+        swprintf(b, 256, S(Str::DlcDone), S(g.game_edition == install::Edition::Ng04Europe ? Str::DlcUpdateEu : Str::DlcUpdate));
+        g.dlc_result = b;
+    }
     g.dlc_bad = !ok;
 }
 
@@ -2141,23 +2148,33 @@ struct Painter {
         D2D1_RECT_F c3 = {x, 526, x + w, 526 + 142};
         float y3 = card(c3, S(Str::DlcCard), kHitHelpDlc);
         text(S(Str::DlcFolder), {c3.left + 26, y3, c3.left + 110, y3 + 36}, 13.5f, kAsh);
-        text(g.dlc_dir.empty() ? S(Str::NotChosen) : g.dlc_dir, {c3.left + 112, y3, c3.right - 150, y3 + 36}, 13.5f,
+        text(g.dlc_dir.empty() ? S(Str::NotChosen) : g.dlc_dir, {c3.left + 112, y3, c3.right - 276, y3 + 36}, 13.5f,
              g.dlc_dir.empty() ? kAsh : kBone, g.dlc_dir.empty() ? 0.7f : 1.0f, DWRITE_FONT_WEIGHT_NORMAL, nullptr,
              DWRITE_TEXT_ALIGNMENT_LEADING, 0.0f, true);
-        button(kHitPickDlc, {c3.right - 136, y3 + 3, c3.right - 20, y3 + 33}, S(Str::ChooseFolder), false, [] {
+        // the installer extracted (a folder) or as its disc image (install.cpp install_dlc reads both); the demo takes none
+        const bool demo = g.game_edition == install::Edition::Ng04JpDemo;
+        button(kHitPickDlc, {c3.right - 136, y3 + 3, c3.right - 20, y3 + 33}, S(Str::DlcChooseFolder), false, [] {
             std::wstring d;
             if (!installing() && pick(true, &d)) {
                 g.dlc_dir = d;
                 g.dlc_result.clear();
             }
-        }, !busy);
+        }, !busy && !demo);
+        button(kHitPickDlcImage, {c3.right - 262, y3 + 3, c3.right - 144, y3 + 33}, S(Str::Choose), false, [] {
+            std::wstring d;
+            if (!installing() && pick(false, &d)) {
+                g.dlc_dir = d;
+                g.dlc_result.clear();
+            }
+        }, !busy && !demo);
         y3 += 44;
-        button(kHitInstallDlc, {c3.left + 26, y3, c3.left + 176, y3 + 36}, S(Str::DlcInstall), true, [] { if (!g.dlc_dir.empty() && !installing()) install_dlc_now(); }, !busy && !g.dlc_dir.empty());
+        button(kHitInstallDlc, {c3.left + 26, y3, c3.left + 176, y3 + 36}, S(Str::DlcInstall), true, [] { if (!g.dlc_dir.empty() && !installing()) install_dlc_now(); }, !busy && !g.dlc_dir.empty() && !demo);
         // what is installed, for other players (the installer's layout)
         button(kHitExportDlc, {c3.left + 184, y3, c3.left + 284, y3 + 36}, S(Str::DlcExport), false, [] { if (!g.content.empty() && !installing()) export_dlc_now(); }, !busy && !g.content.empty());
         std::wstring st;
         bool have_dlc = g.dlc.update || g.dlc.pack1 || g.dlc.pack2;
         if (!g.dlc_result.empty()) st = g.dlc_result;
+        else if (demo) st = S(Str::DlcDemo);
         else if (!have_dlc) st = S(Str::DlcNone);
         else {
             const wchar_t *sep = g_lang == Lang::Zh ? L"\x3001" : L", ";
@@ -3800,6 +3817,16 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
             FILE *f = nullptr;
             if (_wfopen_s(&f, argv[i + 2], L"w, ccs=UTF-8") || !f) return 1;
             fwprintf(f, L"%d %d %ls\n", ok ? 1 : 0, (int)ed, detail.c_str());
+            fclose(f);
+            return 0;
+        }
+        if (!wcscmp(argv[i], L"--install-dlc") && i + 4 < argc) { // tests: SRC HDD EDITION OUT, install::install_dlc (EDITION: its number)
+            std::wstring err;
+            bool update = false;
+            const bool ok = install::install_dlc(argv[i + 1], argv[i + 2], (install::Edition)_wtoi(argv[i + 3]), &update, &err);
+            FILE *f = nullptr;
+            if (_wfopen_s(&f, argv[i + 4], L"w, ccs=UTF-8") || !f) return 1;
+            fwprintf(f, L"%d %d %ls\n", ok ? 1 : 0, update ? 1 : 0, err.c_str());
             fclose(f);
             return 0;
         }

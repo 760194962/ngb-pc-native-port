@@ -2,8 +2,9 @@
 
 # NGB PC Native Port (Ninja Gaiden Black · native PC loader)
 
-An unofficial native Windows port of *Ninja Gaiden Black* (original Xbox): the original US, Japan / Korea and European releases, and the basic
-edition va-zh-x2 and the Hurricane editions vb-zh-x2.1 / vb-jp-x2.1 made from it.
+An unofficial native Windows port of *Ninja Gaiden Black* and *Ninja Gaiden* (2004) (original Xbox). Black: the original US, Japan / Korea and
+European releases, and the basic edition va-zh-x2 and the Hurricane editions vb-zh-x2.1 / vb-jp-x2.1 made from it. 2004: the US and European
+discs (each with its online update), the Japanese shop demo and the Hurricane Packs.
 
 The game program (`Ninja Gaiden Black.exe`; for 2004 `Ninja Gaiden.exe`) loads your own `default.xbe` and runs the original x86 game code directly on the PC; the Xbox kernel,
 Direct3D 8, DirectSound and the other system parts are reimplemented on the PC by the loader (HLE). The game code is
@@ -135,12 +136,17 @@ launcher to "2004" at the top left; the game installs into a folder of its own, 
 
 Redump's "Ninja Gaiden (USA, Asia) (En,Ja)" runs too: the same 1.02.04 with one byte of the XDK start-up check in each program as signed (the files above have it changed to skip the check). Its `default.xbe` is `86c23d787ecf9f6400b9378544a49b62cfdd478dc04d6ef01ceed2a6429e84c0`, and its downloader, trilogy and updater have their own; updating to 1.06 online works the same.
 
-The European disc 1.10.05 (Redump's "Ninja Gaiden (Europe, Australia) (En,Fr,De,Es,It)") runs too: its `default.xbe` is `a43a7fa7af24a1e1fb4d3e81be3a3bd7f2630d44b66a1a407907d31a075824a1`, and its SNES trilogy `NinjaTomoe.xbe` / `NinjaTrilogy.xbe` are builds of its own (`ed90f512…` / `1c8c4ed6…`). EXIT GAME on the title menu works on it too, and Ⓐ cancels the Xbox Live boxes (checked in its code, not yet tried online); the European disc has its own update 1.14.05: when it starts online the game downloads and installs it from Insignia by itself (as on the console) and runs it from then on, and the packs download in the tournament's "NEW NOTICE!" (tried 2026-12-10: the update, the download and the game afterwards all work). The Hurricane Packs installer's update 1.06 is the US disc's: for the European disc the launcher installs the packs alone.
+The European disc 1.10.05 (Redump's "Ninja Gaiden (Europe, Australia) (En,Ja,Fr,De,Es,It)") runs too: its `default.xbe` is `a43a7fa7af24a1e1fb4d3e81be3a3bd7f2630d44b66a1a407907d31a075824a1`, and its SNES trilogy `NinjaTomoe.xbe` / `NinjaTrilogy.xbe` are builds of its own (`ed90f512…` / `1c8c4ed6…`). EXIT GAME on the title menu works on it too, and Ⓐ cancels the Xbox Live boxes (checked in its code, not yet tried online); the European disc has its own update 1.14.05: when it starts online the game downloads and installs it from Insignia by itself (as on the console) and runs it from then on, and the packs download in the tournament's "NEW NOTICE!" (tried 2026-12-10: the update, the download and the game afterwards all work). The first Hurricane Packs installer has only the US disc's update 1.06: for the European disc the launcher installs its packs alone; the second installer has the European 1.14 and installs it.
 
-- **Hurricane Packs**: on the launcher's Install page, the Hurricane Packs card takes the installer's folder ("Ninja
-  Gaiden DLC Installer") and installs it onto the game's hard disk; the game then starts with update 1.06. The same
-  card's Uninstall list shows what is installed (update 1.06, packs 1 and 2, notices downloaded in the game) and
-  deletes the one chosen after asking. Export copies the installed update and all content into a folder in the
+The Japanese shop demo (Redump's "Ninja Gaiden (Japan) (Demo)", title 54438003, 1.00.32, built 2004-01-21, a month before the US disc) runs too: its `default.xbe` is `74444adbcb245694db22250024ef245d49e5dc2308755a48080238067d0b49ee`, with no bundled programs. It is a build of its own, its tables and addresses carried over from the US disc by code matching and checked; the warnings, the Book of Genesis, the waterfall stage and the pause menus all play. Its menus are not the disc's: no EXIT GAME row (close the window or press Alt+F4), no online play, no extra content. The launcher installs it from the 7.8 GB redump image, about 0.9 GB of files.
+
+- **Hurricane Packs**: the Hurricane Packs card on the launcher's Install page takes two installers: the first, "Ninja Gaiden DLC
+  Installer" (extract it, then pick it or the `content` inside with "Choose folder"), and the second, "Ninja Gaiden DLC" (Downloadable
+  Content Installer v2: pick the extracted folder, or pick its image "Ninja Gaiden UPD&DLC" `.iso` itself with "Choose image", no
+  extracting). It installs onto the game's hard disk only the installed disc's own update (US 1.06, European 1.14; the first installer has
+  1.06 only), and the packs and notices, which serve both; the game then starts with the update. The card names whose update is on the
+  hard disk and marks one that is not the installed disc's. The same card's Uninstall list shows what is installed (the update, packs 1
+  and 2, notices) and deletes the one chosen after asking. Export copies the installed update and all content into a folder in the first
   installer's layout; another player chooses that folder on the same card to install it.
 - **Updating to 1.06 online**: without the Hurricane Packs, the Master Ninja Tournament asks for the update; yes runs
   the disc's Xbox Live updater, which downloads update 1.06 from Insignia, installs it and goes back to the game
@@ -271,14 +277,56 @@ its textures were uploaded; its GPU timestamps show when the driver handed the G
 `cache\draw_states.bin`, `cache\texture_pool.txt`, `cache\cpu_textures.bin`, `vsh_record.bin` and `logs\black.log` -- **before
 updating to a new version**: a new version drops the draw states learned locally.
 
-### 3.0.0t: EXIT GAME on the European main menu (test build)
+### 3.0.0: every retail region, the European online update, the Japanese shop demo, the second Hurricane Packs installer
 
-- **The European main menu's last row is now EXIT GAME**: the European builds draw each row as a word sprite, and the ninth row used to take the hidden difficulty name NINJA DOG. Its sprite texture is now replaced with EXIT GAME in each of the five languages; the box, Ⓑ close and Ⓐ exit work, and moving up/down skips hidden rows as in the US build.
-- EXIT GAME is built from the menu's own letters and mapped into the target texture's own palette; the source pictures are hash-checked, and a different build keeps the original eight rows.
-- The 2D sprites are drawn at the end of the frame, so the texture is replaced only while the main menu is up and restored at the Swap; no other screen sees it.
-- The selected row's glow gets a ninth width per language instead of reading past the table into the next language.
-- Adds the shared `games/ninja_gaiden/xtex.*` (sprites, swizzle, hashes, nearest palette) and `frame_end.*`; the 2004 code now uses the same helpers.
-- This is a test build (`t`), not a stable release; the five European menus, box, close and exit still need play testing.
+From 2.3.1.2 to 3.0.0 (the 3.0.0t test build included). Picture, frame pacing, sound and saves work as before.
+
+**Newly supported builds** (told by the SHA-256 of `default.xbe`; see "Supported builds" and "Ninja Gaiden (2004)" above):
+
+| Game | Build | Notes |
+|---|---|---|
+| Black | the Japan / Korea release (Redump "Ninja Gaiden Black (Japan, Korea) (En,Ja)") | the US code signed again; every US fix applies |
+| Black | the European release (Redump "Ninja Gaiden Black (Europe) (En,Fr,De,Es,It)") | compiled again for five languages, every address moved; its tables and addresses carried over by code matching and checked one by one; EXIT GAME on the main menu, Ⓐ cancels the Xbox Live boxes |
+| 2004 | the European disc 1.10.05 (Redump "Ninja Gaiden (Europe, Australia) (En,Ja,Fr,De,Es,It)") | its main program and both SNES trilogy programs are builds of its own; EXIT GAME, Live boxes |
+| 2004 | the European update 1.14.05 | the European disc downloads and installs it from Insignia when it starts online and runs it from then on (tried online by the author) |
+| 2004 | the Japanese shop demo (Redump "Ninja Gaiden (Japan) (Demo)", 2004-01-21) | one playable stage; no online play, saves or bundled programs |
+
+**Online and updates**
+
+- **The update is chosen as the console chooses it**: the update in `TDATA\<title>\$u` on the hard disk runs instead of the disc's program
+  only when it is a known update of the same game and program, for the same region, and newer. The US disc only ever takes 1.06.04,
+  the European disc only 1.14.05.
+- **No endless restarting**: when the game asks for an update the port does not run (unknown, another region, not newer), a message in
+  Chinese and English says which file and why, and that deleting `$u` and updating online again fixes it; then the program ends.
+- **The European online update finishes**: like the US disc's, the European image's two programs have one start-up check byte changed,
+  so the update's patches did not fit: only half of it was made and the game asked to update at every start. The programs are now put
+  back as signed before the updater reads them.
+
+**Hurricane Packs**
+
+- **The second installer works**: "Ninja Gaiden DLC" (Downloadable Content Installer v2; also as the image "Ninja Gaiden UPD&DLC"), with
+  the US update 1.06, the European update 1.14, Hurricane Packs 1 and 2 and three tournament notices. Pick the extracted folder, or pick
+  the `.iso` itself with the new "Choose image" button, no extracting. The first installer, "Ninja Gaiden DLC Installer", works as before.
+- **Only the installed disc's own update goes on**: the US disc gets 1.06, the European 1.14, never the other; the packs serve both. With
+  the first installer the European disc gets the packs only.
+- **The card shows what is really on the hard disk**: "US update 1.06 / EU update 1.14 / an unknown build", marked "not this disc's" when
+  it is not the installed disc's; the Uninstall list uses the same names. The status takes up to two lines.
+- With the Japanese demo installed the card is off and says the demo has no online play or extra content.
+
+**Launcher**
+
+- Recognises all of the builds above and names the one found under "Checked"; About, the image and Hurricane Packs help and the uninstall
+  question rewritten for them.
+
+**Inside (nothing a player sees)**
+
+- Architecture cleanup (project/docs/33, steps 0-4): no game address left in shared code; each game's code in a folder of its own; the
+  `black.ini` and command-line settings in one table; the launcher's texts in one list and each control registering its own click; one
+  list of known builds for the loader and the launcher (`shared/known_xbes.inc`).
+- Patches at addresses come as one set per code build (`games/patch_sites.h`); every code change goes through `code_patch.h`, which checks
+  the original instructions first and leaves a patch out when they differ.
+- The release checks are in the repository: every installed build runs and its start-up setup is compared, plus 400 launcher pictures,
+  about 1000 clicks, build recognition and EXIT GAME on each build.
 
 ### 2.3.1.2: the Fixed game clock switch back on the launcher; a few safety fixes
 

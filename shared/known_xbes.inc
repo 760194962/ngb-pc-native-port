@@ -69,6 +69,8 @@ X("a99574a8ac0d17702b20e4e5821372ab964cfdbecdaee6d4863f296d924b2e92", "downloade
 X("9d0602d50c1571ea3fb4b96157f5927122642d308183d25bc83479181a3240b4", "default.xbe", E_NG04EU, TitleUpdate, kProfileNg04EuTu)
 X("ebd768a087dc14afa696ab81072163ffa84398baa2a85d7ad91aa6907f213a99", "downloader.xbe", E_NG04EU, TitleUpdate, kProfileNg04DownloaderTu)
 
+// the Japanese shop demo (title 54438003, 2004-01-21): a build of its own, no bundled programs
+X("74444adbcb245694db22250024ef245d49e5dc2308755a48080238067d0b49ee", "default.xbe", E_NG04JPD, Main, kProfileNg04JpDemo)
 
 // ---- not a game of the launcher's
 X("df2739c372d254a90aeeccf5971d12097f22d89fbb90db021fda96dd4deb68f6", "default.xbe", 0, Other, kProfileBlack) // BLACK (Criterion), black-pc's

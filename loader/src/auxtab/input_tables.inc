@@ -155,6 +155,20 @@ static const Hle kAuxInputNG04EUTU[] = {
     {0x003c3714u, "XInitDevices", (void *)&XInitDevices, "s s", false}, // by name; x2.1 0x003da5d4 // jmp thunk to 0x003c2aaf
     {0, nullptr, nullptr, "", false},
 };
+static const Hle kAuxInputNG04JPD[] = {
+    {0x003832efu, "XInitDevices", (void *)&XInitDevices, "s s", false}, // by name; x2.1 0x003da5d4
+    {0x00383f59u, "XGetDevices", (void *)&XGetDevices, "s", true}, // x2.1 0x003da5d9
+    {0x00383f18u, "XGetDevicesWithMasks", (void *)&XGetDevicesWithMasks, "s s s", true}, // x2.1 0x003da598
+    {0x00383f7bu, "XGetDeviceChanges", (void *)&XGetDeviceChanges, "s s s", true}, // x2.1 0x003da5fb
+    {0x00384706u, "XGetDeviceEnumerationStatus", (void *)&XGetDeviceEnumerationStatus, "", true}, // x2.1 0x003dad86
+    {0x003852b1u, "XInputOpen", (void *)&XInputOpen, "s s s s", true}, // x2.1 0x003db931
+    {0x00385307u, "XInputClose", (void *)&XInputClose, "s", false}, // by name; x2.1 0x003db987
+    {0x00385313u, "XInputGetCapabilities", (void *)&XInputGetCapabilities, "s s", true}, // x2.1 0x003db993
+    {0x003854ebu, "XInputGetState", (void *)&XInputGetState, "s s", true}, // x2.1 0x003dbb6b
+    {0x0038555eu, "XInputSetState", (void *)&XInputSetState, "s s", true}, // x2.1 0x003dbbde
+    {0x00383f54u, "XInitDevices", (void *)&XInitDevices, "s s", false}, // by name; x2.1 0x003da5d4 // jmp thunk to 0x003832ef
+    {0, nullptr, nullptr, "", false},
+};
 const Hle *hle_input_table_aux(const char *xbe, size_t *count)
 {
     if (!strcmp(xbe, "NinjaTomoe")) {
@@ -208,6 +222,10 @@ const Hle *hle_input_table_aux(const char *xbe, size_t *count)
     if (!strcmp(xbe, "NG04EUTU")) {
         *count = sizeof kAuxInputNG04EUTU / sizeof kAuxInputNG04EUTU[0] - 1;
         return kAuxInputNG04EUTU;
+    }
+    if (!strcmp(xbe, "NG04JPD")) {
+        *count = sizeof kAuxInputNG04JPD / sizeof kAuxInputNG04JPD[0] - 1;
+        return kAuxInputNG04JPD;
     }
     *count = 0;
     return nullptr;

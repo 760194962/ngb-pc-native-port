@@ -25,8 +25,7 @@ foreach ($dir in Get-ChildItem -LiteralPath $Games -Directory | Sort-Object Name
     $x = Join-Path $dir.FullName 'default.xbe'
     if (-not (Test-Path -LiteralPath $x)) { continue }
     $b = [IO.File]::ReadAllBytes($x)
-    $cert = [BitConverter]::ToUInt32($b, 0x118) - [BitConverter]::ToUInt32($b, 0x104)
-    $ng04 = [BitConverter]::ToUInt32($b, [int]$cert + 8) -eq 0x54430003
+    $ng04 = Test-Ng04Xbe $b
     $runs += @{ name = $dir.Name; xbe = $x; s = $scripts[$(if ($ng04) { 'ng04' } else { 'black' })]; hdd = '' }
     foreach ($uh in $(if ($ng04) { Get-Ng04UpdateHdds $b $Ng04UpdateHdd })) {
         $runs += @{ name = "$($dir.Name) title update"; xbe = $x; s = $scripts.ng04; hdd = $uh }

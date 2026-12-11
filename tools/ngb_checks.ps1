@@ -137,8 +137,7 @@ try {
                 continue
             }
             $b = [IO.File]::ReadAllBytes($x)
-            $cert = [BitConverter]::ToUInt32($b, 0x118) - [BitConverter]::ToUInt32($b, 0x104)
-            $ng04 = [BitConverter]::ToUInt32($b, [int]$cert + 8) -eq 0x54430003
+            $ng04 = Test-Ng04Xbe $b
             $exe = if ($ng04) { 'Ninja Gaiden.exe' } else { 'Ninja Gaiden Black.exe' }
             $runs += @{ exe = $exe; xbe = "$($dir.Name)\default.xbe"; name = $dir.Name; hdd = '' }
             # with each title update it takes (tools\ng04_updates.ps1, the loader's rule)

@@ -304,6 +304,25 @@ inline const BuildProfile kProfileNg04EuTu = {
     &kLoadMeterNg04EuTu, 0x0040DE7C, &kWide2DNg04EuTu, &kPatchSitesNg04EuTu,
 };
 
+// Ninja Gaiden 2004's Japanese shop demo (Redump "Ninja Gaiden (Japan) (Demo)"; title 54438003, certificate name "... (NINJA GAIDEN Stand",
+// 1.00.32, built 2004-01-21, a month before the US disc; no bundled programs): a build of its own. Tables from x2.1's by
+// code matching as the discs' ("NG04JPD"), addresses the US disc's carried over by tools/map_profile.py ng04disc and
+// checked (rdtsc sites 0F 31: 0x2C79FA by hand, the same instruction after the same table read as the disc's 0x2EBD7A;
+// the C++ initializer table holds the disc's entries in another order). Its menus are not the disc's: no EXIT GAME row,
+// no Live boxes (no patch sites). fs patches 40: two fs:[0x20] reads fewer than the disc (capstone count over the function
+// list: 20 against 22).
+inline const uint32_t kNg04JpdRdtscSites[] = {0x002C622F, 0x002C6291, 0x002C7800, 0x002C79FA, 0x002C7CDE, 0x00325C24};
+inline constexpr LoadMeter kLoadMeterNg04Jpd = {0x00DC8B40, 0x00DC8B50, 0x00DC8B58, 0x002C7800};
+inline constexpr Wide2D kWide2DNg04Jpd = {0x002D434C, 0x00120786, 0x001EE610, 0x001EE6FA};
+inline const BuildProfile kProfileNg04JpDemo = {
+    "NINJA GAIDEN (2004) Japanese shop demo 1.00.32",
+    0x54438003, 40, Game::NinjaGaiden2004, Program::Main,
+    {{0x3B4640, 0x3B464C}, {0x3B4650, 0x3B469C}, {0x3B46A0, 0x3B46B8}},
+    {"D3D", "DSOUND", "XPP", nullptr},
+    0x00383014, 0x002DFD6B, 0x003F855C, kNg04JpdRdtscSites, 6, 0x00325C24, "NG04JPD", L"Ninja Gaiden", false,
+    &kLoadMeterNg04Jpd, 0x003B2E7C, &kWide2DNg04Jpd, nullptr,
+};
+
 // Ninja Gaiden 2004's European disc's SNES trilogy programs (Japanese, US): builds of their own (2004-03-09), the two the
 // same code but for 1801 bytes, with the same tables at the same addresses (tools/gen_aux_tables.py "NG04EUTomoe", by
 // name: as many entries as x2.1's NinjaFCJ, each at its address + 0x80). Initializer tables and the gamepad descriptor at
