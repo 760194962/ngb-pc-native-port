@@ -58,11 +58,33 @@
 
 ### 测试
 
-@@TESTS_ZH@@
+- **每个版本开机**：黑之章美版、零售美版、飓风 va-zh-x2 / vb-zh-x2.1 / 日文 x2.1、日韩版、欧版，2004 美版、欧版、日版体验版，
+  以及美版 + 1.06.04、欧版 + 1.14.05 两个更新，各从空硬盘开机 40 秒（附带的小游戏各 20 秒），没有异常；
+  启动设置与上一版逐行相同（体验版是新的基线）。发布包打包时用包里的文件又跑了一遍，结果相同。
+- **EXIT GAME**：12 个运行都像玩家一样操作到主菜单最后一行：开框、Ⓑ 关闭、再开、Ⓐ 退出，程序正常结束（退出码 0）；体验版没有这一行。
+- **启动器**：400 张截图（两个游戏 × 中英文 × 各页、面板、确认框、列表）与上一版逐张对比，只有改过的地方不同
+  （2004 安装页的飓风包卡片、飓风包与镜像的帮助、关于、卸载确认的说明）；每个点击区域都有动作；
+  77 个版本识别用例只多了体验版一行。
+- **飓风包安装**：第一版文件夹、第二版文件夹、第二版镜像，分别对美版、欧版、未装三种情况，共 9 种组合，装上的东西都对；
+  从镜像装和从文件夹装得到的文件逐字节相同。装好后美版光盘开机运行 1.06.04、欧版运行 1.14.05，5 项追加内容签名都通过。
+- **日版体验版**：实际玩到瀑布那一关，200 秒没有异常；启动器从 7.8 GB 的镜像装出 37 个文件、约 0.9 GB。
+- **性能**（集显 Iris Xe，空缓存，2.3.1.2 与 3.0.0 交替，两轮共各 4 次）：黑之章开场演示 160 秒，游戏速度 93.30% 对 93.28%，
+  平均帧时间 4.46 对 4.46 ms；2004 开场 44 秒，游戏速度 100% 对 100%，平均帧时间 2.31 对 2.27 ms。没有变慢。
+- **没测到的**（需要联网或手上没有）：
+  - 飓风包 2 和三条锦标赛通知在游戏菜单里是否出现：要联网进忍者大师锦标赛，没有测；只确认了它们装上且签名通过。
+  - 黑之章欧版、2004 欧版的 Xbox Live 对话框按 Ⓐ 取消：只在代码上核对过，没有联网实测。
+  - 第一版安装包原件是固实 RAR，测试机上解不开；用同样的目录结构测试。
+  遇到问题请带上 `logs` 文件夹反馈。
 
 ## 发布包
 
-@@PACKAGE_ZH@@
+| 文件 | 大小 | SHA-256 |
+|---|---|---|
+| `ngb-hurricane-pc-3.0.0-win32.zip` | 3,643,361 字节 | `c625cc0cc237b7e6dd171a4123cf15251341ce0413d328d852ab62223530d6b0` |
+| `ngb-hurricane-pc-3.0.0-win32-symbols.zip`（调试符号，只用来看崩溃报告，玩家不需要） | 21,112,712 字节 | `b6e0c54093e5087ce9c764e3423b1bda0ada11e9551f2ed5b52fe5ba0f8c32fe` |
+
+解压后运行 `NGB-Hurricane\Ninja Gaiden Black&2004 PC Launcher.exe`，从自己的游戏镜像安装。从旧版更新：把新包的文件覆盖到原来的
+`NGB-Hurricane` 文件夹，`game\`、存档与设置都保留。发布包经 Windows Defender 扫描，没有威胁。不含任何游戏数据。
 
 作者：b站 哈雅布撒（QQ：2682557218）
 
@@ -137,10 +159,36 @@ Told by the SHA-256 of `default.xbe`; all of these are new:
 
 ### Tests
 
-@@TESTS_EN@@
+- **Every build starts**: Black's US, US retail, Hurricane va-zh-x2 / vb-zh-x2.1 / Japanese x2.1, Japan / Korea and European builds;
+  2004's US disc, European disc and Japanese demo; and the US disc with 1.06.04 and the European with 1.14.05: each from an empty hard
+  disk for 40 s (the bundled programs 20 s each), no faults, start-up setup line for line as before (the demo's is a new baseline).
+  Run again on the package's own files when it was packed, same result.
+- **EXIT GAME**: all 12 runs driven like a player to the main menu's last row: open, Ⓑ closes, open again, Ⓐ leaves, the program ends
+  with code 0; the demo has no such row.
+- **Launcher**: 400 pictures (both games x Chinese / English x pages, panels, confirmations, lists) compared one by one with the last
+  release; only what was changed differs (2004's Hurricane Packs card on the Install page, the packs and image help, About, the
+  uninstall question). Every click area has an action; of the 77 recognition cases only the demo's line is new.
+- **Hurricane Packs install**: first installer folder, second installer folder, second installer image, each with the US disc, the
+  European disc and nothing installed: all 9 put the right files on; installing from the image gives byte-identical files to the
+  folder. Afterwards the US disc starts 1.06.04 and the European 1.14.05; all 5 contents pass their signature check.
+- **Japanese demo**: played to the waterfall stage, 200 s without faults; the launcher installs 37 files, about 0.9 GB, from the 7.8 GB image.
+- **Performance** (Iris Xe iGPU, empty caches, 2.3.1.2 and 3.0.0 alternated, two rounds, 4 runs each): Black's attract demo, 160 s,
+  game speed 93.30% vs 93.28%, average frame 4.46 vs 4.46 ms; 2004's opening, 44 s, 100% vs 100%, 2.31 vs 2.27 ms. Nothing slower.
+- **Not tested** (needs online play, or not at hand):
+  - whether Hurricane Pack 2 and the three tournament notices show in the game's menus: that needs the Master Ninja Tournament
+    online; only checked that they are installed and pass their signature check.
+  - Ⓐ cancelling the Xbox Live boxes of Black's European and 2004's European builds: checked in the code only, not online.
+  - the first installer's own archive is a solid RAR the test machine cannot open; tested with the same folder layout.
+  If something goes wrong, please send the `logs` folder.
 
 ## Package
 
-@@PACKAGE_EN@@
+| File | Size | SHA-256 |
+|---|---|---|
+| `ngb-hurricane-pc-3.0.0-win32.zip` | 3,643,361 bytes | `c625cc0cc237b7e6dd171a4123cf15251341ce0413d328d852ab62223530d6b0` |
+| `ngb-hurricane-pc-3.0.0-win32-symbols.zip` (debug symbols, only to read crash reports; players don't need it) | 21,112,712 bytes | `b6e0c54093e5087ce9c764e3423b1bda0ada11e9551f2ed5b52fe5ba0f8c32fe` |
+
+Unzip and run `NGB-Hurricane\Ninja Gaiden Black&2004 PC Launcher.exe`, then install from your own game image. Updating: copy the new
+files over the old `NGB-Hurricane` folder; `game\`, saves and settings stay. Scanned with Windows Defender, no threats. No game data inside.
 
 Author: Bilibili 哈雅布撒 (QQ: 2682557218)
