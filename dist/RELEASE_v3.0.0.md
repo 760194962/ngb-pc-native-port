@@ -96,11 +96,13 @@
 
 | 文件 | 大小 | SHA-256 |
 |---|---|---|
-| `ngb-hurricane-pc-3.0.0-win32.zip` | 3,643,361 字节 | `c625cc0cc237b7e6dd171a4123cf15251341ce0413d328d852ab62223530d6b0` |
+| `ngb-hurricane-pc-3.0.0-win32.zip` | 3,649,654 字节 | `d291f513f0b08cba0d756917df0a7254ce9e04b03b4a6cf37ab2853bac6c108b` |
 | `ngb-hurricane-pc-3.0.0-win32-symbols.zip`（调试符号，只用来看崩溃报告，玩家不需要） | 21,112,712 字节 | `b6e0c54093e5087ce9c764e3423b1bda0ada11e9551f2ed5b52fe5ba0f8c32fe` |
 
 解压后运行 `NGB-Hurricane\Ninja Gaiden Black&2004 PC Launcher.exe`，从自己的游戏镜像安装。从旧版更新：把新包的文件覆盖到原来的
-`NGB-Hurricane` 文件夹，`game\`、存档与设置都保留。发布包经 Windows Defender 扫描，没有威胁。不含任何游戏数据。
+`NGB-Hurricane` 文件夹，`game\`、存档与设置都保留。发布包经 Windows Defender 扫描，没有威胁。
+
+2026-12-11 当天替换过一次发布包：只换了启动器（安装前先核对镜像、没装 2004 游戏时不能装飓风包，见上文「启动器」）和两份 README；游戏程序、blackrt.dll 与数据文件和第一次的包逐字节相同。下载过第一次包的玩家只需覆盖启动器。不含任何游戏数据。
 
 作者：b站 哈雅布撒（QQ：2682557218）
 
@@ -222,10 +224,12 @@ Told by the SHA-256 of `default.xbe`; all of these are new:
 
 | File | Size | SHA-256 |
 |---|---|---|
-| `ngb-hurricane-pc-3.0.0-win32.zip` | 3,643,361 bytes | `c625cc0cc237b7e6dd171a4123cf15251341ce0413d328d852ab62223530d6b0` |
+| `ngb-hurricane-pc-3.0.0-win32.zip` | 3,649,654 bytes | `d291f513f0b08cba0d756917df0a7254ce9e04b03b4a6cf37ab2853bac6c108b` |
 | `ngb-hurricane-pc-3.0.0-win32-symbols.zip` (debug symbols, only to read crash reports; players don't need it) | 21,112,712 bytes | `b6e0c54093e5087ce9c764e3423b1bda0ada11e9551f2ed5b52fe5ba0f8c32fe` |
 
 Unzip and run `NGB-Hurricane\Ninja Gaiden Black&2004 PC Launcher.exe`, then install from your own game image. Updating: copy the new
-files over the old `NGB-Hurricane` folder; `game\`, saves and settings stay. Scanned with Windows Defender, no threats. No game data inside.
+files over the old `NGB-Hurricane` folder; `game\`, saves and settings stay. Scanned with Windows Defender, no threats.
+
+The package was replaced once on 2026-12-11: only the launcher (an image checked before installing; no Hurricane Packs without the 2004 game; see "Launcher" above) and the two READMEs changed; the game programs, blackrt.dll and the data files are byte-identical to the first package. If you downloaded the first one, replacing the launcher is enough. No game data inside.
 
 Author: Bilibili 哈雅布撒 (QQ: 2682557218)
