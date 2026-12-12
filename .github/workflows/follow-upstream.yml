@@ -118,7 +118,8 @@ jobs:
         if: steps.up.outputs.todo == '1'
         shell: powershell
         run: |
-          ./tools/make_release.ps1 -Bin build/RelWithDebInfo
+          # no games on the runner: the launcher and source checks run, the game runs are left out (-NoGames)
+          ./tools/make_release.ps1 -Bin build/RelWithDebInfo -NoGames
           $v = '${{ steps.up.outputs.ver }}'
           Rename-Item "dist/ngb-hurricane-pc-$v-win32.zip" "ngb-hurricane-pc-$v-fork1-win32.zip"
           Rename-Item "dist/ngb-hurricane-pc-$v-win32-symbols.zip" "ngb-hurricane-pc-$v-fork1-win32-symbols.zip"
