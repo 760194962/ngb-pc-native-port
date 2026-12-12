@@ -1,7 +1,7 @@
 #include "settings.h"
 
 #include "common.h"
-#include "input/bindings.h"
+#include "games/black/input/bindings.h"
 #include "input/padkeys.h"
 
 #include <algorithm>
@@ -32,10 +32,12 @@ void take_base();
 bool apply_line(const char *line, bool from_cli);
 
 namespace {
-std::vector<std::string> g_cli_lines; // --set key=value, in order
+std::vector<std::string> g_flag_lines; // the command line's settings (--fov 90 ...) as black.ini lines, in order
+std::vector<std::string> g_cli_lines;  // --set key=value, in order (after those: as before, a --set wins over a flag)
 }
 
 void settings_cli_set(const std::string &key_value) { g_cli_lines.push_back(key_value); }
+void settings_cli_flag(const char *key, const std::string &value) { g_flag_lines.push_back(std::string(key) + " = " + value); }
 
 void settings_load()
 {
@@ -43,6 +45,8 @@ void settings_load()
     // gives any of them in black.ini's own form (2026-11-16: a settings sweep wrote black.ini, and every run of it
     // ran with the defaults)
     if (!g_cfg.background) load_file();
+    for (const std::string &line : g_flag_lines)
+        if (!apply_line(line.c_str(), true)) logf("settings: the command line's %s not understood", line.c_str());
     for (const std::string &kv : g_cli_lines) {
         std::string line = kv;
         size_t eq = line.find('=');
@@ -62,89 +66,187 @@ void load_file()
     fclose(f);
 }
 
-// One black.ini line. from_cli: a --set, which wins over the file and is marked so settings_save keeps the file's value
+// ---- the settings, each once: its black.ini key, how a value is read, how it is written ----
+// One table for reading black.ini (and the command line's settings, which come as black.ini lines), for writing it and
+// for knowing which keys exist; its order is the file's (docs/33 stage 3: before, a setting was written four times,
+// in Config, the command line, the reading and the writing, and they had drifted apart).
+
+namespace {
+
+struct Setting {
+    const char *key;
+    void (*read)(const char *val, const char *line); // val: the value's first word; line: the whole line (paths)
+    void (*write)(FILE *f, const char *key);         // nullptr: read only (never written)
+};
+
+float num(const char *val) { return (float)atof(val); } // the C runtime's default "C" locale: '.' decimals
+
+// The rest of a path line after '=', spaces included, without quotes and the line's end
+std::wstring path_value(const char *line)
+{
+    std::string rest = strchr(line, '=') + 1;
+    while (!rest.empty() && strchr(" \t\r\n\"", rest.back())) rest.pop_back();
+    size_t b = rest.find_first_not_of(" \t\"");
+    return widen(b == std::string::npos ? "" : rest.substr(b));
+}
+
+#define BOOL_SETTING(KEY, FIELD)                                                                                        \
+    {KEY, [](const char *v, const char *) { g_cfg.FIELD = num(v) != 0; },                                               \
+     [](FILE *f, const char *k) { fprintf(f, "%s = %d\n", k, g_cfg.FIELD ? 1 : 0); }}
+#define INT_SETTING(KEY, FIELD, LO, HI)                                                                                 \
+    {KEY, [](const char *v, const char *) { g_cfg.FIELD = std::clamp(atoi(v), LO, HI); },                               \
+     [](FILE *f, const char *k) { fprintf(f, "%s = %d\n", k, g_cfg.FIELD); }}
+#define FLOAT_SETTING(KEY, FIELD, LO, HI, FMT)                                                                          \
+    {KEY, [](const char *v, const char *) { g_cfg.FIELD = std::clamp(num(v), LO, HI); },                                \
+     [](FILE *f, const char *k) { fprintf(f, "%s = " FMT "\n", k, g_cfg.FIELD); }}
+#define PATH_SETTING(KEY, FIELD) /* written once given */                                                               \
+    {KEY, [](const char *, const char *line) { g_cfg.FIELD = path_value(line); },                                       \
+     [](FILE *f, const char *k) { if (!g_cfg.FIELD.empty()) fprintf(f, "%s = %s\n", k, narrow(g_cfg.FIELD).c_str()); }}
+
+const Setting kSettings[] = {
+    // the render size: "native" (the window's), a height, or "scale" (the Xbox's times scale)
+    {"render",
+     [](const char *v, const char *) {
+         g_cfg.render_native = !strcmp(v, "native");
+         g_cfg.render_h = g_cfg.render_native ? 0 : std::clamp(atoi(v), 0, 8192);
+         g_cfg.render_w = 0;
+         if (g_cfg.render_h && g_cfg.render_h < 240) g_cfg.render_h = 0;
+     },
+     [](FILE *f, const char *k) {
+         if (g_cfg.render_native) fprintf(f, "%s = native\n", k);
+         else if (g_cfg.render_h) fprintf(f, "%s = %d\n", k, g_cfg.render_h);
+         else fprintf(f, "%s = scale\n", k);
+     }},
+    FLOAT_SETTING("render_factor", render_factor, 1.0f, 2.0f, "%.2f"),
+    FLOAT_SETTING("scale", scale, 0.5f, 10.0f, "%.3f"),
+    BOOL_SETTING("aa", aa),
+    {"fps", [](const char *v, const char *) { g_cfg.fps = atoi(v) == 60 ? 60 : 30; },
+     [](FILE *f, const char *k) { fprintf(f, "%s = %d\n", k, g_cfg.fps_next ? g_cfg.fps_next : g_cfg.fps); }}, // a menu's choice for the next run wins
+    {"widescreen", [](const char *v, const char *) { g_cfg.widescreen = num(v) != 0; },
+     [](FILE *f, const char *k) {
+         fprintf(f, "%s = %d\n", k, (g_cfg.widescreen_next >= 0 ? g_cfg.widescreen_next != 0 : g_cfg.widescreen) ? 1 : 0);
+     }},
+    // 0 window, 1 borderless, 2 exclusive
+    {"fullscreen",
+     [](const char *v, const char *) {
+         const float n = num(v);
+         g_cfg.display = n == 2 ? DisplayMode::Fullscreen : n == 1 ? DisplayMode::Borderless : DisplayMode::Window;
+     },
+     [](FILE *f, const char *k) { fprintf(f, "%s = %d\n", k, (int)g_cfg.display); }},
+    // where Alt+Enter goes from a window: 1 borderless, 2 exclusive
+    {"fullscreen_kind",
+     [](const char *v, const char *) { g_cfg.next_fullscreen = num(v) == 2 ? DisplayMode::Fullscreen : DisplayMode::Borderless; },
+     [](FILE *f, const char *k) { fprintf(f, "%s = %d\n", k, (int)g_cfg.next_fullscreen); }},
+    // 16:9, 16:10, 21:9 (widescreen shapes; 4:3 is widescreen = 0)
+    {"aspect",
+     [](const char *v, const char *) {
+         int w = 0, h = 0;
+         if (sscanf_s(v, "%d:%d", &w, &h) == 2 && w > 0 && h > 0 && w * 10 >= h * 15 && w * 10 <= h * 25)
+             g_cfg.aspect_w = w, g_cfg.aspect_h = h;
+     },
+     [](FILE *f, const char *k) { fprintf(f, "%s = %d:%d\n", k, g_cfg.aspect_w, g_cfg.aspect_h); }},
+    // the window's client size: "auto" (fit the screen) or WxH
+    {"window",
+     [](const char *v, const char *) {
+         int w = 0, h = 0;
+         if (sscanf_s(v, "%dx%d", &w, &h) == 2 && w >= 320 && h >= 240) g_cfg.window_w = w, g_cfg.window_h = h;
+         else g_cfg.window_w = g_cfg.window_h = 0;
+     },
+     [](FILE *f, const char *k) {
+         if (g_cfg.window_w > 0 && g_cfg.window_h > 0) fprintf(f, "%s = %dx%d\n", k, g_cfg.window_w, g_cfg.window_h);
+         else fprintf(f, "%s = auto\n", k);
+     }},
+    // "screen" (default) or "window"
+    {"fullscreen_res", [](const char *v, const char *) { g_cfg.fs_window_res = !strcmp(v, "window"); },
+     [](FILE *f, const char *k) { fprintf(f, "%s = %s\n", k, g_cfg.fs_window_res ? "window" : "screen"); }},
+    FLOAT_SETTING("gain", gain, 0.5f, 3.0f, "%.2f"),
+    FLOAT_SETTING("gamma", gamma, 0.5f, 3.0f, "%.2f"),
+    FLOAT_SETTING("mouse_sens", mouse_sens, 0.1f, 50.0f, "%.3f"),
+    BOOL_SETTING("mouse_invert", mouse_invert),
+    BOOL_SETTING("reverb", reverb),
+    FLOAT_SETTING("reverb_gain", reverb_gain, 0.0f, 8.0f, "%.2f"),
+    BOOL_SETTING("hrtf", hrtf),
+    BOOL_SETTING("gpfx", gpfx),
+    BOOL_SETTING("autoaim", autoaim),
+    FLOAT_SETTING("fov", fov, 50.0f, 120.0f, "%.1f"),
+    BOOL_SETTING("skipanymovie", skip_movies),
+    INT_SETTING("language", language, 1, 9),
+    {"audio_mode", [](const char *v, const char *) { g_cfg.audio_mode = !strcmp(v, "mono") ? 1 : !strcmp(v, "surround") ? 2 : 0; },
+     [](FILE *f, const char *k) {
+         fprintf(f, "%s = %s\n", k, g_cfg.audio_mode == 1 ? "mono" : g_cfg.audio_mode == 2 ? "surround" : "stereo");
+     }},
+    BOOL_SETTING("audio_ac3", audio_ac3),
+    BOOL_SETTING("audio_dts", audio_dts),
+    BOOL_SETTING("online", online), // Insignia (project/docs/09); the paths only once given
+    PATH_SETTING("online_eeprom", online_eeprom),
+    PATH_SETTING("online_hdd", online_hdd),
+    PATH_SETTING("online_dns", online_dns),
+    {"online_dns_mode",
+     [](const char *v, const char *) {
+         g_cfg.online_dns_console = !strcmp(v, "console");
+         g_cfg.online_dns_pc = !strcmp(v, "insigniadns");
+     },
+     [](FILE *f, const char *k) {
+         fprintf(f, "%s = %s\n", k, g_cfg.online_dns_pc ? "insigniadns" : g_cfg.online_dns_console ? "console" : "insignia");
+     }},
+    {"online_insigniadns", [](const char *v, const char *) { g_cfg.online_insigniadns = widen(v); },
+     [](FILE *f, const char *k) {
+         if (!g_cfg.online_insigniadns.empty()) fprintf(f, "%s = %s\n", k, narrow(g_cfg.online_insigniadns).c_str());
+     }},
+    BOOL_SETTING("seamfill", seam_fill),
+    BOOL_SETTING("effectsnative", effects_native),
+    // soft shadow edges (d3d/nv2a_psh.cpp; 1: over the host map, 2.2.18)
+    {"shadowsoft", [](const char *v, const char *) { g_cfg.shadow_pcf = num(v) != 0 ? 1 : 0; },
+     [](FILE *f, const char *k) { fprintf(f, "%s = %d\n", k, g_cfg.shadow_pcf ? 1 : 0); }},
+    // ms a frame; -1 off (d3d/shader_cache.cpp)
+    {"compile_budget",
+     [](const char *v, const char *) {
+         const float n = num(v);
+         g_cfg.compile_budget_ms = n < 0 ? -1.0 : std::min(n, 100.0f);
+     },
+     [](FILE *f, const char *k) { fprintf(f, "%s = %g\n", k, g_cfg.compile_budget_ms < 0 ? -1.0 : g_cfg.compile_budget_ms); }},
+    // d3d/device.cpp D3DDevice_Swap. The key 2.2.33 and the first 2.2.34 used, present_early, was written as 1 into every
+    // player's black.ini while it was on by default; it is not read any more.
+    BOOL_SETTING("low_latency_present", present_early),
+    BOOL_SETTING("exclusive_60hz", fullscreen_60hz), // exclusive and borderless (common.h)
+    BOOL_SETTING("timer_vblank", timer_vblank),      // the launcher's fixed game clock (59.94 Hz)
+    BOOL_SETTING("move_flash", move_flash),          // d3d/draw.cpp skip_move_flash
+    INT_SETTING("shadow", shadow_scale, 1, 16),
+    BOOL_SETTING("vsync", vsync),
+    BOOL_SETTING("perfhud", perfhud),
+    INT_SETTING("aniso", aniso, 1, 16),
+    BOOL_SETTING("multicore", multicore), // the launcher's CPU cores: automatic (experimental)
+    INT_SETTING("msaa", msaa, 0, 16),     // MSAA samples (0 off)
+    // read only: wider than 16:9, the HUD about the middle, as before
+    {"hud_centre", [](const char *v, const char *) { g_cfg.hud_centre = num(v) != 0; }, nullptr},
+};
+
+#undef BOOL_SETTING
+#undef INT_SETTING
+#undef FLOAT_SETTING
+#undef PATH_SETTING
+
+const Setting *setting_named(const std::string &k)
+{
+    for (const Setting &s : kSettings)
+        if (k == s.key) return &s;
+    return nullptr;
+}
+
+} // namespace
+
+// One black.ini line. from_cli: a --set or a command-line setting, which wins over the file and is marked so settings_save
+// keeps the file's value
 bool apply_line(const char *line, bool from_cli)
 {
-    {
-        char key[64] = "", val[128] = "";
-        if (line[0] == '#' || sscanf_s(line, " %63[^= ] = %127s", key, (unsigned)sizeof key, val, (unsigned)sizeof val) != 2) return false;
-        std::string k = key;
-        if (from_cli) settings_mark_cli(k.c_str());
-        else if (cli(k.c_str())) return true; // the command line wins for this run; the file keeps its value (settings_save)
-        if (k == "online_eeprom" || k == "online_hdd" || k == "online_dns") { // paths: the rest of the line, spaces included
-            std::string rest = strchr(line, '=') + 1;
-            while (!rest.empty() && strchr(" \t\r\n\"", rest.back())) rest.pop_back();
-            size_t b = rest.find_first_not_of(" \t\"");
-            std::wstring w = widen(b == std::string::npos ? "" : rest.substr(b));
-            (k == "online_eeprom" ? g_cfg.online_eeprom : k == "online_hdd" ? g_cfg.online_hdd : g_cfg.online_dns) = w;
-            return true;
-        }
-        float v = (float)atof(val); // the C runtime's default "C" locale: '.' decimals
-        if (k == "render") {
-            g_cfg.render_native = !strcmp(val, "native");
-            g_cfg.render_h = g_cfg.render_native ? 0 : std::clamp(atoi(val), 0, 8192);
-            g_cfg.render_w = 0;
-            if (g_cfg.render_h && g_cfg.render_h < 240) g_cfg.render_h = 0;
-        } else if (k == "render_factor") g_cfg.render_factor = std::clamp(v, 1.0f, 2.0f);
-        else if (k == "scale") g_cfg.scale = std::clamp(v, 0.5f, 10.0f);
-        else if (k == "aa") g_cfg.aa = v != 0;
-        else if (k == "seamfill") g_cfg.seam_fill = v != 0;
-        else if (k == "effectsnative") g_cfg.effects_native = v != 0;
-        else if (k == "shadow") g_cfg.shadow_scale = std::clamp(atoi(val), 1, 16);
-        else if (k == "compile_budget") g_cfg.compile_budget_ms = v < 0 ? -1.0 : std::min(v, 100.0f); // ms a frame; -1 off (d3d/shader_cache.cpp)
-        // low_latency_present: d3d/device.cpp D3DDevice_Swap. The key 2.2.33 and the first 2.2.34 used, present_early, was written
-        // as 1 into every player's black.ini while it was on by default; it is not read any more.
-        else if (k == "low_latency_present") g_cfg.present_early = v != 0;
-        else if (k == "exclusive_60hz") g_cfg.fullscreen_60hz = v != 0; // exclusive and borderless (common.h)
-        else if (k == "move_flash") g_cfg.move_flash = v != 0; // d3d/draw.cpp skip_move_flash
-        else if (k == "shadowsoft") g_cfg.shadow_pcf = v != 0 ? 1 : 0; // soft shadow edges (d3d/nv2a_psh.cpp; 1: over the host map, 2.2.18)
-        else if (k == "vsync") g_cfg.vsync = v != 0;
-        else if (k == "timer_vblank") g_cfg.timer_vblank = v != 0; // the launcher's fixed game clock (59.94 Hz)
-        else if (k == "perfhud") g_cfg.perfhud = v != 0;
-        else if (k == "multicore") g_cfg.multicore = v != 0; // the launcher's CPU cores: automatic (experimental)
-        else if (k == "msaa") g_cfg.msaa = std::clamp(atoi(val), 0, 16); // MSAA samples (0 off)
-        else if (k == "hud_centre") g_cfg.hud_centre = v != 0; // wider than 16:9: the HUD about the middle, as before
-        else if (k == "aniso") g_cfg.aniso = std::clamp(atoi(val), 1, 16);
-        else if (k == "fps") g_cfg.fps = atoi(val) == 60 ? 60 : 30;
-        else if (k == "widescreen") g_cfg.widescreen = v != 0;
-        else if (k == "aspect") { // 16:9, 16:10, 21:9 (widescreen shapes; 4:3 is widescreen = 0)
-            int w = 0, h = 0;
-            if (sscanf_s(val, "%d:%d", &w, &h) == 2 && w > 0 && h > 0 && w * 10 >= h * 15 && w * 10 <= h * 25)
-                g_cfg.aspect_w = w, g_cfg.aspect_h = h;
-        }
-        else if (k == "fullscreen") // 0 window, 1 borderless, 2 exclusive
-            g_cfg.display = v == 2 ? DisplayMode::Fullscreen : v == 1 ? DisplayMode::Borderless : DisplayMode::Window;
-        else if (k == "fullscreen_kind") // where Alt+Enter goes from a window: 1 borderless, 2 exclusive
-            g_cfg.next_fullscreen = v == 2 ? DisplayMode::Fullscreen : DisplayMode::Borderless;
-        else if (k == "window") { // the window's client size: "auto" (fit the screen) or WxH
-            int w = 0, h = 0;
-            if (sscanf_s(val, "%dx%d", &w, &h) == 2 && w >= 320 && h >= 240) g_cfg.window_w = w, g_cfg.window_h = h;
-            else g_cfg.window_w = g_cfg.window_h = 0;
-        } else if (k == "fullscreen_res") g_cfg.fs_window_res = !strcmp(val, "window"); // "screen" (default) or "window"
-        else if (k == "gain") g_cfg.gain = std::clamp(v, 0.5f, 3.0f);
-        else if (k == "gamma") g_cfg.gamma = std::clamp(v, 0.5f, 3.0f);
-        else if (k == "mouse_sens") g_cfg.mouse_sens = std::clamp(v, 0.1f, 50.0f);
-        else if (k == "mouse_invert") g_cfg.mouse_invert = v != 0;
-        else if (k == "autoaim") g_cfg.autoaim = v != 0;
-        else if (k == "fov") g_cfg.fov = std::clamp(v, 50.0f, 120.0f);
-        else if (k == "skipanymovie") g_cfg.skip_movies = v != 0;
-        else if (k == "language") g_cfg.language = std::clamp(atoi(val), 1, 9);
-        else if (k == "audio_mode") g_cfg.audio_mode = !strcmp(val, "mono") ? 1 : !strcmp(val, "surround") ? 2 : 0;
-        else if (k == "audio_ac3") g_cfg.audio_ac3 = v != 0;
-        else if (k == "audio_dts") g_cfg.audio_dts = v != 0;
-        else if (k == "online") g_cfg.online = v != 0;
-        else if (k == "online_dns_mode") {
-            g_cfg.online_dns_console = !strcmp(val, "console");
-            g_cfg.online_dns_pc = !strcmp(val, "insigniadns");
-        }
-        else if (k == "online_insigniadns") g_cfg.online_insigniadns = widen(val);
-        else if (k == "reverb") g_cfg.reverb = v != 0;
-        else if (k == "hrtf") g_cfg.hrtf = v != 0;
-        else if (k == "gpfx") g_cfg.gpfx = v != 0;
-        else if (k == "reverb_gain") g_cfg.reverb_gain = std::clamp(v, 0.0f, 8.0f);
-        else if (padkeys::load_ini(k.c_str(), val)) {} // kb_<input> = Key[,Key], padmap_<input> = <input> (Ninja Gaiden Black)
-        else bindings::load_ini(k.c_str(), val); // key_<action> = Key[,Key] (BLACK)
-    }
+    char key[64] = "", val[128] = "";
+    if (line[0] == '#' || sscanf_s(line, " %63[^= ] = %127s", key, (unsigned)sizeof key, val, (unsigned)sizeof val) != 2) return false;
+    std::string k = key;
+    if (from_cli) settings_mark_cli(k.c_str());
+    else if (cli(k.c_str())) return true; // the command line wins for this run; the file keeps its value (settings_save)
+    if (const Setting *s = setting_named(k)) s->read(val, line);
+    else if (padkeys::load_ini(k.c_str(), val)) {} // kb_<input> = Key[,Key], padmap_<input> = <input> (Ninja Gaiden Black)
+    else bindings::load_ini(k.c_str(), val);       // key_<action> = Key[,Key] (BLACK)
     return true;
 }
 
@@ -214,47 +316,20 @@ void settings_save()
 
 void write_all(FILE *f)
 {
-    if (g_cfg.render_native) fprintf(f, "render = native\n");
-    else if (g_cfg.render_h) fprintf(f, "render = %d\n", g_cfg.render_h);
-    else fprintf(f, "render = scale\n");
-    fprintf(f, "render_factor = %.2f\nscale = %.3f\n", g_cfg.render_factor, g_cfg.scale);
-    int fps = g_cfg.fps_next ? g_cfg.fps_next : g_cfg.fps; // a menu choice for the next run wins
-    bool wide = g_cfg.widescreen_next >= 0 ? g_cfg.widescreen_next != 0 : g_cfg.widescreen;
-    fprintf(f, "aa = %d\nfps = %d\nwidescreen = %d\nfullscreen = %d\nfullscreen_kind = %d\n", g_cfg.aa ? 1 : 0, fps, wide ? 1 : 0,
-            (int)g_cfg.display, (int)g_cfg.next_fullscreen);
-    fprintf(f, "aspect = %d:%d\n", g_cfg.aspect_w, g_cfg.aspect_h);
-    if (g_cfg.window_w > 0 && g_cfg.window_h > 0) fprintf(f, "window = %dx%d\n", g_cfg.window_w, g_cfg.window_h);
-    else fprintf(f, "window = auto\n");
-    fprintf(f, "fullscreen_res = %s\n", g_cfg.fs_window_res ? "window" : "screen");
-    fprintf(f, "gain = %.2f\ngamma = %.2f\n", g_cfg.gain, g_cfg.gamma);
-    fprintf(f, "mouse_sens = %.3f\nmouse_invert = %d\n", g_cfg.mouse_sens, g_cfg.mouse_invert ? 1 : 0);
-    fprintf(f, "reverb = %d\nreverb_gain = %.2f\n", g_cfg.reverb ? 1 : 0, g_cfg.reverb_gain);
-    fprintf(f, "hrtf = %d\n", g_cfg.hrtf ? 1 : 0);
-    fprintf(f, "gpfx = %d\n", g_cfg.gpfx ? 1 : 0);
-    fprintf(f, "autoaim = %d\n", g_cfg.autoaim ? 1 : 0);
-    fprintf(f, "fov = %.1f\n", g_cfg.fov);
-    fprintf(f, "skipanymovie = %d\n", g_cfg.skip_movies ? 1 : 0);
-    fprintf(f, "language = %d\n", g_cfg.language);
-    fprintf(f, "audio_mode = %s\naudio_ac3 = %d\naudio_dts = %d\n",
-            g_cfg.audio_mode == 1 ? "mono" : g_cfg.audio_mode == 2 ? "surround" : "stereo", g_cfg.audio_ac3 ? 1 : 0,
-            g_cfg.audio_dts ? 1 : 0);
-    fprintf(f, "online = %d\n", g_cfg.online ? 1 : 0); // Insignia (project/docs/09); the paths only once given
-    if (!g_cfg.online_eeprom.empty()) fprintf(f, "online_eeprom = %s\n", narrow(g_cfg.online_eeprom).c_str());
-    if (!g_cfg.online_hdd.empty()) fprintf(f, "online_hdd = %s\n", narrow(g_cfg.online_hdd).c_str());
-    if (!g_cfg.online_dns.empty()) fprintf(f, "online_dns = %s\n", narrow(g_cfg.online_dns).c_str());
-    fprintf(f, "online_dns_mode = %s\n", g_cfg.online_dns_pc ? "insigniadns" : g_cfg.online_dns_console ? "console" : "insignia");
-    if (!g_cfg.online_insigniadns.empty()) fprintf(f, "online_insigniadns = %s\n", narrow(g_cfg.online_insigniadns).c_str());
-    fprintf(f, "seamfill = %d\n", g_cfg.seam_fill ? 1 : 0);
-    fprintf(f, "effectsnative = %d\n", g_cfg.effects_native ? 1 : 0);
-    fprintf(f, "shadowsoft = %d\n", g_cfg.shadow_pcf ? 1 : 0);
-    fprintf(f, "compile_budget = %g\n", g_cfg.compile_budget_ms < 0 ? -1.0 : g_cfg.compile_budget_ms);
-    fprintf(f, "low_latency_present = %d\n", g_cfg.present_early ? 1 : 0);
-    fprintf(f, "exclusive_60hz = %d\n", g_cfg.fullscreen_60hz ? 1 : 0);
-    fprintf(f, "timer_vblank = %d\n", g_cfg.timer_vblank ? 1 : 0);
-    fprintf(f, "move_flash = %d\n", g_cfg.move_flash ? 1 : 0);
-    fprintf(f, "shadow = %d\nvsync = %d\nperfhud = %d\naniso = %d\n", g_cfg.shadow_scale, g_cfg.vsync ? 1 : 0,
-            g_cfg.perfhud ? 1 : 0, g_cfg.aniso);
-    fprintf(f, "multicore = %d\nmsaa = %d\n", g_cfg.multicore ? 1 : 0, g_cfg.msaa);
+    for (const Setting &st : kSettings)
+        if (st.write) st.write(f, st.key);
     padkeys::save_ini(f);
     bindings::save_ini(f);
+}
+
+void settings_dump(const std::wstring &path)
+{
+    FILE *f = nullptr;
+    if (_wfopen_s(&f, path.c_str(), L"w") || !f) return;
+    for (auto &kv : all_lines()) fputs(kv.second.c_str(), f);
+    std::vector<std::string> keys(g_cli.begin(), g_cli.end());
+    fputs("# set by the command line:", f);
+    for (const std::string &k : keys) fprintf(f, " %s", k.c_str());
+    fputs("\n", f);
+    fclose(f);
 }

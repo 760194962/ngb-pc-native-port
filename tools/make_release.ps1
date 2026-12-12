@@ -19,9 +19,13 @@
 # Build first (PORT_ICON defaults to launcher/art/icon.ico):
 #   cmake -S loader -B ..\build\release -A Win32
 #   cmake --build ..\build\release --config RelWithDebInfo
-# then: tools\make_release.ps1 -Bin ..\build\release\RelWithDebInfo
-param([string]$Bin = '', [string]$Config = 'RelWithDebInfo')
+# then: tools\make_release.ps1 -Bin ..\build\release\RelWithDebInfo -GameFolder <folder of x21\ and ng04\> -Ng04UpdateHdd <hdd>
+# Nothing is zipped before tools\ngb_checks.ps1 has passed on the package's own files (docs/33 stage 0): the launcher's
+# click areas and pages, and each game program on the player's own unpacked games (-NoGames leaves those out, with a
+# warning; never for a release). The iGPU before / after comparison (tools\ab_igpu.ps1) is run by hand before this.
+param([string]$Bin = '', [string]$Config = 'RelWithDebInfo', [string]$GameFolder, [string[]]$Ng04UpdateHdd, [switch]$NoGames)
 $ErrorActionPreference = 'Stop'
+if (-not $GameFolder -and -not $NoGames) { throw 'name the unpacked games with -GameFolder <folder>, or say -NoGames to leave the game checks out' }
 
 $root = Split-Path -Parent $PSScriptRoot
 $cmake = Get-Content "$root\loader\CMakeLists.txt" -Raw
@@ -107,6 +111,13 @@ if ($diff) {
     Remove-Item -Recurse -Force $stage, $sym
     throw "the package's files differ from the list: $(($diff | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" }) -join ', ')"
 }
+
+# The checks, on the files about to be zipped
+$check = @{ Bin = $out }
+if ($GameFolder) { $check.Games = $GameFolder } # not $Games: PowerShell names are case-blind, and $games is the programs' list
+if ($Ng04UpdateHdd) { $check.Ng04UpdateHdd = $Ng04UpdateHdd }
+if ($NoGames) { $check.NoGames = $true }
+try { & "$PSScriptRoot\ngb_checks.ps1" @check } catch { Remove-Item -Recurse -Force $stage, $sym; throw "not packed: $($_.Exception.Message)" }
 
 Compress-Archive -Path "$stage\*" -DestinationPath "$dist\$name.zip" -Force
 Compress-Archive -Path "$sym\*" -DestinationPath "$dist\$name-symbols.zip" -Force

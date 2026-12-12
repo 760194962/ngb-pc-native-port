@@ -142,6 +142,8 @@ struct Config {
     std::wstring menu_cache;    // the port's rebuilt front-end files (fe/pages.cpp), served like --game-override after it
     bool pc_menus = true;       // build the in-game PC SETTINGS pages (--no-pc-menus: the game's own menus only)
     std::wstring press_file;    // --press-file (tests): presses and screenshot requests appended by a driver
+    std::wstring dump_settings; // --dump-settings FILE (tests): the settings as parsed (black.ini lines, the keys the
+                                // command line set) written there, then exit (settings.cpp settings_dump; docs/33 stage 3)
     int fps = 60;              // 60 (default): swap interval TWO paced as ONE, world step 1/60 s, weapon refire kept at
                                // whole 1/30 s steps (timing.cpp); --fps 30 = the original
     // Menu choices for widescreen and fps, which the game reads at boot: saved to black.ini for the next run while
@@ -262,13 +264,6 @@ extern std::atomic<uint32_t> g_frame_count; // frames presented so far (d3d/devi
 // Logging: every line goes to the log file and the console, prefixed with time and host thread id.
 void log_init(const std::wstring &path);
 void logf(const char *fmt, ...); // the log file (and the console with --verbose)
-void install_ngb_exitmenu();      // the main menu's EXIT GAME row for Ninja Gaiden Black x2.1 (ngb_exitmenu.cpp)
-void install_ng04_exitmenu();     // the title menu's EXIT GAME row for Ninja Gaiden (2004) (ng04_exitmenu.cpp)
-void install_ngb_aspect();        // black.ini aspect 16:10 / 21:9 for Ninja Gaiden Black x2.1 (ngb_aspect.cpp)
-void install_ngb_livedash();      // Ⓐ cancels Ranking's Xbox Live boxes instead of opening the dashboard (ngb_livedash.cpp)
-void install_cpu_textures(uint32_t text_va, uint32_t text_size); // the ripple textures Ninja Gaiden makes on the CPU, made once, then copied (ngb_cpu_textures.cpp)
-void install_saved_volumes(uint32_t text_va, uint32_t text_size); // the saved sound volumes at a cold start (ngb_sound_boot.cpp)
-void install_ng04_livedash();     // the same in Ninja Gaiden (2004)'s Master Ninja Tournament (ngb_livedash.cpp)
 void logv(const char *fmt, va_list ap);
 void logc(const char *fmt, ...); // the log file and the console: startup, setup errors, exit, crashes
 void error_box(const std::string &text); // logc + a message box (not with --background); Chinese lines left out without a Chinese font

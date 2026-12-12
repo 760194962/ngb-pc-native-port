@@ -1,3 +1,4 @@
+#include "sha256.h"
 #include "install.h"
 
 #include <windows.h>
@@ -7,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cwctype>
+#include <functional>
 #include <iterator>
 #include <vector>
 
@@ -115,156 +117,163 @@ bool make_dirs(const std::wstring &path)
     return make_dirs(path.substr(0, slash)) && (CreateDirectoryW(path.c_str(), nullptr) || GetLastError() == ERROR_ALREADY_EXISTS);
 }
 
-std::string sha256_file(const std::wstring &path)
+// The programs the port knows (shared/known_xbes.inc, the list the loader reads too): default.xbe tells the edition,
+// then the programs it launches must be there. An edition is a bit of the list's editions column.
+enum : unsigned {
+    E_X21 = 1u << 0,     // the user's Hurricane edition x2.1, Chinese / English
+    E_X21JP = 1u << 1,   // ... Japanese / English
+    E_BASICX2 = 1u << 2, // the basic edition x2, Chinese / English
+    E_US = 1u << 3,      // the US release they are all made from
+    E_NG04 = 1u << 4,    // Ninja Gaiden (2004)'s disc
+    E_JK = 1u << 5,      // Ninja Gaiden Black's Japan / Korea release
+    E_EU = 1u << 6,      // Ninja Gaiden Black's European release
+    E_NG04EU = 1u << 7,  // Ninja Gaiden (2004)'s European disc
+    E_NG04JPD = 1u << 8, // Ninja Gaiden (2004)'s Japanese shop demo
+    E_NGB_US_BASED = E_X21 | E_X21JP | E_BASICX2 | E_US,
+};
+enum Need { Main, Bundled, Other, TitleUpdate };
+const struct {
+    const char *sha256;
+    const wchar_t *file;
+    unsigned editions;
+    Need need;
+} kKnown[] = {
+#define X(sha256, file, editions, need, profile) {sha256, L"" file, editions, need},
+#include "known_xbes.inc"
+#undef X
+};
+// Each edition's bit, the launcher's name for it and the name check_game reports
+const struct {
+    unsigned bit;
+    Edition edition;
+    const wchar_t *name;
+} kEditions[] = {
+    {E_X21, Edition::X21, L"x2.1 zh"}, {E_X21JP, Edition::X21Jp, L"x2.1 jp"}, {E_BASICX2, Edition::BasicX2, L"x2 basic"},
+    {E_US, Edition::Us, L"US"},        {E_NG04, Edition::Ng04, L"NG2004"}, {E_JK, Edition::JapanKorea, L"Japan / Korea"},
+    {E_EU, Edition::Europe, L"Europe"},        {E_NG04EU, Edition::Ng04Europe, L"NG2004 Europe"},
+    {E_NG04JPD, Edition::Ng04JpDemo, L"NG2004 Japan demo"},
+};
+
+// The programs an edition must have beside default.xbe, in the list's order, each once
+std::vector<std::wstring> bundled_files(unsigned bit)
 {
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return "";
-    BCRYPT_ALG_HANDLE alg = nullptr;
-    BCRYPT_HASH_HANDLE hash = nullptr;
-    std::string out;
-    if (!BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) &&
-        !BCryptCreateHash(alg, &hash, nullptr, 0, nullptr, 0, 0)) {
-        std::vector<uint8_t> buf(1 << 20);
-        DWORD got;
-        while (ReadFile(h, buf.data(), (DWORD)buf.size(), &got, nullptr) && got) BCryptHashData(hash, buf.data(), got, 0);
-        uint8_t d[32];
-        if (!BCryptFinishHash(hash, d, 32, 0)) {
-            char hex[65];
-            for (int i = 0; i < 32; i++) sprintf_s(hex + i * 2, 3, "%02x", d[i]);
-            out = hex;
-        }
-    }
-    if (hash) BCryptDestroyHash(hash);
-    if (alg) BCryptCloseAlgorithmProvider(alg, 0);
-    CloseHandle(h);
+    std::vector<std::wstring> out;
+    for (const auto &k : kKnown)
+        if (k.need == Bundled && (k.editions & bit) && std::find(out.begin(), out.end(), k.file) == out.end()) out.push_back(k.file);
     return out;
 }
 
-// The builds the port knows (loader/src/build_profile.h): default.xbe tells which, then the programs it launches. The
-// US release and the basic edition have the NES trilogies only; the Hurricane editions added the SNES ones.
-const struct {
-    const char *sha256;
-    Edition edition;
-    bool snes; // has the SNES trilogy
-    const wchar_t *name;
-} kBuilds[] = {
-    {"aa3c5bec2923f83ccb37fe6a63ea5516b26d477b53c679a1620d19e4a8e4e8f6", Edition::X21, true, L"x2.1 zh"},
-    {"535778c8a4623195c8f320b85d2d139f20ff13c020d40150adaed54cfdeffc38", Edition::X21Jp, true, L"x2.1 jp"},
-    {"00cef52546618eb0149d7895f9042403e95f361b5483aac38933e799c67a50e1", Edition::BasicX2, false, L"x2 basic"},
-    {"df1d2af0154d771f42b77ec4df03a862417ac457ff0d39fec846c40cb55ffbda", Edition::Us, false, L"US"},
-    // the same with the retail certificate (Redump / extract-xiso dumps; build_profile.h kProfileNgbUsRetail)
-    {"5fa3997b0d518a9db3867ca6ae2942c99e5349fd138f536ff56772e1a0202200", Edition::Us, false, L"US"},
-    {"bea2a85eea7e6e0ba6c3e201966a46b24b27e25b3307a29bc3de5b4254791308", Edition::Ng04, false, L"NG2004"},
-    // the same as Redump's "Ninja Gaiden (USA, Asia)" has it: one byte of XapiInitProcess as signed (build_profile.h
-    // kProfileAliases); so are its other programs (kNg04Files' second hashes)
-    {"86c23d787ecf9f6400b9378544a49b62cfdd478dc04d6ef01ceed2a6429e84c0", Edition::Ng04, false, L"NG2004"},
-};
-// Ninja Gaiden (2004)'s own two programs (the SNES trilogy, Japanese and US): x2.1's NinjaFCJ / NinjaFCU before its patch
-const struct {
-    const wchar_t *file;
-    const char *sha256, *sha256_signed; // the disc's file; the same as signed (Redump's)
-} kNg04Files[] = {
-    {L"NinjaTomoe.xbe", "d2aeab806769813bdf8a57449beb5725c02269b83e0a50f72768794f62986b1e",
-     "a8f6a2e484024a9ac6b3a156d3b1b7b5b67ddd3d8407648c9e1f81e5f2d30391"},
-    {L"NinjaTrilogy.xbe", "18eaadc569f31dd239545444ba27fc7b9956177f344e9b421d440a1bc6786ca4",
-     "e4fcb8ace1f73172633991c8ddacb924700abe7639a3efd6f3195e2d320343ee"},
-};
-const char kNg04Update[] = "86475ba502c0e7f147334b167041c3fd310f8fb34f9e77b0ee6e6866e0764ee3"; // 1.06.04
-const struct {
-    const wchar_t *file;
-    const char *sha256;
-    bool snes;
-    const char *retail; // the same program with the US release's retail certificate (Redump dumps), or nullptr
-} kFiles[] = {
-    {L"NinjaTomoe.xbe", "2aff93ad098b3b5762d294d9c17a44c36d04bfa31843e413cf5e2963f14282ff", false,
-     "8d761be1789bb9d000d561debab5bb6c8d7be376d7dec452f6020043e0b653f8"},
-    {L"NinjaTrilogy.xbe", "31f8efd073abba2ac339ee44f4b13011844afc470b166f826dc12f6b79ff5621", false,
-     "c86ed2baa91f204b176b7329bc087ed499b1ecd4146a62bfc493a161a1b44330"},
-    {L"NinjaFCJ.xbe", "b5b8754e6008f3b2e773c1eb9afe50ee9decebf0eadb945a9953369b1b9f4f31", true, nullptr},
-    {L"NinjaFCU.xbe", "9fac4bb5162b8a99c65c0fbb6289ee81db4c42bdbd253807e74261a68e3399b1", true, nullptr},
-};
+// Whether hash is one of file's known builds for that edition
+bool known_for(const std::wstring &file, const std::string &hash, unsigned bit)
+{
+    for (const auto &k : kKnown)
+        if (k.need == Bundled && (k.editions & bit) && file == k.file && hash == k.sha256) return true;
+    return false;
+}
 
-} // namespace
+// The edition a title update's program belongs to (the list's TitleUpdate entry), or Edition::None
+Edition update_edition(const std::string &hash)
+{
+    for (const auto &k : kKnown)
+        if (k.need == TitleUpdate && hash == k.sha256)
+            for (const auto &e : kEditions)
+                if (k.editions & e.bit) return e.edition;
+    return Edition::None;
+}
+
+// Ninja Gaiden (2004)'s title updates (the list's TitleUpdate); bit: only one of that edition
+bool is_ng04_update(const std::string &hash, unsigned bit = ~0u)
+{
+    for (const auto &k : kKnown)
+        if (k.need == TitleUpdate && hash == k.sha256 && (k.editions & bit)) return true;
+    return false;
+}
 
 // The title id in an XBE's certificate (header: base 0x104, certificate address 0x118; the id at +8), or 0
-static uint32_t xbe_title_id(const std::wstring &path)
+uint32_t xbe_title_id(const uint8_t *head, size_t got)
 {
-    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return 0;
-    uint8_t head[0x1000];
-    DWORD got = 0;
-    bool ok = ReadFile(h, head, sizeof head, &got, nullptr);
-    CloseHandle(h);
-    uint32_t base, cert;
-    if (!ok || got < 0x120 || memcmp(head, "XBEH", 4)) return 0;
+    uint32_t base, cert, id;
+    if (got < 0x120 || memcmp(head, "XBEH", 4)) return 0;
     memcpy(&base, head + 0x104, 4);
     memcpy(&cert, head + 0x118, 4);
     if (cert < base || cert - base + 12 > got) return 0;
-    uint32_t id;
     memcpy(&id, head + (cert - base) + 8, 4);
     return id;
 }
 
-uint64_t image_size(const std::wstring &iso, std::wstring *error)
+// The same of an XBE that starts at off in the file path
+uint32_t file_title_id(const std::wstring &path, uint64_t off = 0)
 {
-    std::vector<Entry> files;
-    if (!list(iso, files, error)) return 0;
-    uint64_t total = 0;
-    for (const Entry &e : files)
-        if (!e.dir) total += e.size;
-    return total;
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    uint8_t head[0x1000];
+    LARGE_INTEGER li;
+    li.QuadPart = (LONGLONG)off;
+    DWORD got = 0;
+    bool ok = SetFilePointerEx(h, li, nullptr, FILE_BEGIN) && ReadFile(h, head, sizeof head, &got, nullptr);
+    CloseHandle(h);
+    return ok ? xbe_title_id(head, got) : 0;
 }
 
-bool check_game(const std::wstring &dir, std::wstring *detail, Edition *edition)
+// The check of a copy, wherever its files are: hash_of(name, &sha256) gives a file's SHA-256, false when it is not there;
+// title_id() gives default.xbe's, asked only for a build the list does not have
+GameCheck check_files(const std::function<bool(const std::wstring &, std::string *)> &hash_of,
+                      const std::function<uint32_t()> &title_id)
 {
-    if (edition) *edition = Edition::None;
-    std::wstring xbe = dir + L"\\default.xbe";
-    if (GetFileAttributesW(xbe.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        *detail = L"default.xbe: missing";
-        return false;
+    GameCheck c;
+    std::string hash;
+    if (!hash_of(L"default.xbe", &hash)) {
+        c.detail = L"default.xbe: missing";
+        return c;
     }
-    std::string hash = sha256_file(xbe);
-    const auto *build = std::find_if(std::begin(kBuilds), std::end(kBuilds), [&](const auto &b) { return hash == b.sha256; });
-    if (build == std::end(kBuilds)) {
+    const auto *main = std::find_if(std::begin(kKnown), std::end(kKnown), [&](const auto &k) { return k.need == Main && hash == k.sha256; });
+    const auto *ed = main == std::end(kKnown) ? std::end(kEditions)
+                                              : std::find_if(std::begin(kEditions), std::end(kEditions), [&](const auto &e) { return e.bit == main->editions; });
+    if (ed == std::end(kEditions)) {
         // Another build of either game (its certificate's title id): accepted unchecked, the programs it launches too
-        uint32_t id = xbe_title_id(xbe);
-        if (id != 0x5443000D && id != 0x54430003) {
-            *detail = L"default.xbe: another build";
-            return false;
+        uint32_t id = title_id();
+        if (id == 0x5443000D || id == 0x54430003) {
+            c.edition = id == 0x54430003 ? Edition::Ng04Other : Edition::NgbOther;
+            c.fault = Fault::Ok;
+            c.detail = L"SHA-256 " + std::wstring(hash.begin(), hash.begin() + 16);
+            return c;
         }
-        *detail = L"SHA-256 " + std::wstring(hash.begin(), hash.begin() + 16);
-        if (edition) *edition = id == 0x54430003 ? Edition::Ng04Other : Edition::NgbOther;
+        c.fault = Fault::UnknownXbe;
+        c.detail = L"default.xbe: another build";
+        return c;
+    }
+    c.edition = ed->edition;
+    const std::vector<std::wstring> files = bundled_files(ed->bit);
+    for (const std::wstring &f : files) {
+        c.file = f;
+        if (!hash_of(f, &hash)) {
+            c.fault = Fault::MissingFile;
+            c.detail = f + L": missing";
+            return c;
+        }
+        if (!known_for(f, hash, ed->bit)) {
+            c.fault = Fault::OtherFile;
+            c.detail = f + L": another build";
+            return c;
+        }
+    }
+    c.file.clear();
+    c.fault = Fault::Ok;
+    c.detail = std::wstring(ed->name) + L": default.xbe + " + std::to_wstring(files.size());
+    return c;
+}
+
+} // namespace
+
+GameCheck check_game(const std::wstring &dir)
+{
+    return check_files([&](const std::wstring &name, std::string *hash) {
+        std::wstring p = dir + L"\\" + name;
+        DWORD a = GetFileAttributesW(p.c_str());
+        if (a == INVALID_FILE_ATTRIBUTES || (a & FILE_ATTRIBUTE_DIRECTORY)) return false;
+        *hash = sha256_file(p);
         return true;
-    }
-    if (build->edition == Edition::Ng04) {
-        for (const auto &f : kNg04Files) {
-            std::wstring p = dir + L"\\" + f.file;
-            std::string h = GetFileAttributesW(p.c_str()) == INVALID_FILE_ATTRIBUTES ? std::string() : sha256_file(p);
-            if (h != f.sha256 && h != f.sha256_signed) {
-                *detail = std::wstring(f.file) + L": missing or another build";
-                return false;
-            }
-        }
-        *detail = L"NG2004: default.xbe + 2";
-        if (edition) *edition = Edition::Ng04;
-        return true;
-    }
-    for (const auto &f : kFiles) {
-        if (f.snes && !build->snes) continue;
-        std::wstring p = dir + L"\\" + f.file;
-        if (GetFileAttributesW(p.c_str()) == INVALID_FILE_ATTRIBUTES) {
-            *detail = std::wstring(f.file) + L": missing";
-            return false;
-        }
-        std::string h = sha256_file(p);
-        if (h != f.sha256 && !(f.retail && h == f.retail)) {
-            *detail = std::wstring(f.file) + L": another build";
-            return false;
-        }
-    }
-    *detail = std::wstring(build->name) + (build->snes ? L": default.xbe + 4" : L": default.xbe + 2");
-    if (edition) *edition = build->edition;
-    return true;
+    }, [&] { return file_title_id(dir + L"\\default.xbe"); });
 }
 
 static bool is_file(const std::wstring &p)
@@ -285,7 +294,8 @@ DlcStatus dlc_status(const std::wstring &hdd)
 {
     DlcStatus st;
     std::wstring t = ng04_tdata(hdd);
-    st.update = is_file(t + L"\\$u\\default.xbe") && sha256_file(t + L"\\$u\\default.xbe") == kNg04Update;
+    st.update = is_file(t + L"\\$u\\default.xbe");
+    if (st.update) st.update_for = update_edition(sha256_file(t + L"\\$u\\default.xbe"));
     auto pack = [&](const wchar_t *id) {
         std::wstring d = t + L"\\$c\\" + id;
         return is_file(d + L"\\ContentMeta.xbx") && is_file(d + L"\\live00.afs");
@@ -412,26 +422,200 @@ static bool copy_tree(const std::wstring &from, const std::wstring &to, std::wst
     return ok;
 }
 
-bool install_dlc(const std::wstring &src, const std::wstring &hdd, std::wstring *error)
+// The Hurricane Packs' installers as a list of files: an extracted folder, or the installer as an Xbox disc image (its
+// files read from the image, nothing extracted first). Paths relative, with backslashes; Entry::offset 0 for a folder's.
+struct DlcSource {
+    std::wstring folder, image; // one of them
+    std::vector<Entry> files;
+};
+
+static void list_folder(const std::wstring &root, const std::wstring &rel, std::vector<Entry> &out, int depth)
 {
-    std::wstring content;
-    for (const std::wstring &c : {src + L"\\content", src + L"\\Ninja Gaiden DLC Installer\\content", src})
-        if (is_dir(c + L"\\$u") || is_dir(c + L"\\$c")) {
-            content = c;
-            break;
-        }
-    if (content.empty()) {
-        *error = L"no $u / $c folder";
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((root + L"\\" + rel + L"*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE || depth > 16) return;
+    do {
+        if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+        std::wstring p = rel + fd.cFileName;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) list_folder(root, p + L"\\", out, depth + 1);
+        else out.push_back({p, 0, fd.nFileSizeLow, false});
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+}
+
+static bool open_source(const std::wstring &src, DlcSource &s, std::wstring *error)
+{
+    if (is_dir(src)) {
+        s.folder = src;
+        list_folder(src, L"", s.files, 0);
+        return true;
+    }
+    s.image = src;
+    std::vector<Entry> all;
+    if (!list(src, all, error)) return false;
+    for (const Entry &e : all)
+        if (!e.dir) s.files.push_back(e);
+    return true;
+}
+
+// A file of the source copied to dst (its folder made)
+static bool copy_out(const DlcSource &s, const Entry &e, const std::wstring &dst, std::wstring *error)
+{
+    size_t slash = dst.find_last_of(L'\\');
+    if (!make_dirs(dst.substr(0, slash))) {
+        *error = L"cannot make " + dst.substr(0, slash);
         return false;
     }
-    if (!is_file(content + L"\\$u\\default.xbe") || sha256_file(content + L"\\$u\\default.xbe") != kNg04Update) {
-        *error = L"$u\\default.xbe: missing or another build";
+    if (!s.folder.empty()) {
+        std::wstring from = s.folder + L"\\" + e.path;
+        if (!CopyFileW(from.c_str(), dst.c_str(), FALSE)) {
+            *error = L"cannot copy " + from;
+            return false;
+        }
+        SetFileAttributesW(dst.c_str(), FILE_ATTRIBUTE_NORMAL); // a read-only source stays writable here (the signature)
+        return true;
+    }
+    HANDLE h = CreateFileW(s.image.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    HANDLE o = h == INVALID_HANDLE_VALUE ? INVALID_HANDLE_VALUE
+                                         : CreateFileW(dst.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    bool ok = o != INVALID_HANDLE_VALUE;
+    std::vector<uint8_t> buf(4 << 20);
+    for (uint64_t done = 0; ok && done < e.size;) {
+        DWORD n = (DWORD)std::min<uint64_t>(buf.size(), e.size - done), put = 0;
+        ok = read_at(h, e.offset + done, buf.data(), n) && WriteFile(o, buf.data(), n, &put, nullptr) && put == n;
+        done += n;
+    }
+    if (o != INVALID_HANDLE_VALUE) CloseHandle(o);
+    if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+    if (!ok) *error = L"cannot copy " + e.path + L" out of the image";
+    return ok;
+}
+
+static std::string source_sha256(const DlcSource &s, const Entry &e)
+{
+    if (!s.folder.empty()) return sha256_file(s.folder + L"\\" + e.path);
+    HANDLE h = CreateFileW(s.image.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return "";
+    std::vector<uint8_t> b(e.size);
+    bool ok = read_at(h, e.offset, b.data(), e.size);
+    CloseHandle(h);
+    return ok ? sha256_hex(b) : "";
+}
+
+static std::wstring lower(std::wstring s)
+{
+    for (wchar_t &c : s) c = (wchar_t)towlower(c);
+    return s;
+}
+
+// An installer's title updates: each folder named $u (v1), uNTSC or uPAL (v2) holding a default.xbe that is a known
+// 2004 title update (shared/known_xbes.inc)
+struct UpdateDir {
+    std::wstring dir;  // relative, with its backslash
+    std::wstring root; // the folder holding it (the installer's "content"), lower case, with its backslash
+    std::string hash;  // its default.xbe's SHA-256
+};
+static std::vector<UpdateDir> update_dirs(const DlcSource &s)
+{
+    std::vector<UpdateDir> out;
+    for (const Entry &e : s.files) {
+        std::wstring p = lower(e.path);
+        if (p.size() < 12 || p.compare(p.size() - 12, 12, L"\\default.xbe")) continue;
+        std::wstring dir = p.substr(0, p.size() - 11), name = dir.substr(0, dir.size() - 1);
+        name = name.substr(name.find_last_of(L'\\') + 1);
+        if (name != L"$u" && name != L"untsc" && name != L"upal") continue;
+        std::string hash = source_sha256(s, e);
+        if (is_ng04_update(hash)) out.push_back({e.path.substr(0, dir.size()), dir.substr(0, dir.size() - name.size() - 1), hash});
+    }
+    return out;
+}
+
+ImageInfo identify_image(const std::wstring &iso)
+{
+    ImageInfo info;
+    DlcSource s;
+    std::wstring error;
+    if (!open_source(iso, s, &error) || !s.folder.empty()) return info;
+    for (const Entry &e : s.files) info.bytes += e.size;
+    info.kind = ImageKind::Other;
+    info.check = check_files([&](const std::wstring &name, std::string *hash) {
+        for (const Entry &e : s.files)
+            if (!_wcsicmp(e.path.c_str(), name.c_str())) {
+                *hash = source_sha256(s, e);
+                return !hash->empty();
+            }
         return false;
+    }, [&]() -> uint32_t {
+        for (const Entry &e : s.files)
+            if (!_wcsicmp(e.path.c_str(), L"default.xbe")) return file_title_id(s.image, e.offset);
+        return 0;
+    });
+    // (an unchecked build that carries a title update is the Hurricane Packs installer, not a game)
+    const bool unchecked = info.check.edition == Edition::NgbOther || info.check.edition == Edition::Ng04Other;
+    if (info.check.fault != Fault::NoXbe && info.check.fault != Fault::UnknownXbe && !(unchecked && !update_dirs(s).empty()))
+        info.kind = ImageKind::Game;
+    else if (!update_dirs(s).empty()) info.kind = ImageKind::DlcInstaller;
+    return info;
+}
+
+DlcResult install_dlc(const std::wstring &src, const std::wstring &hdd, Edition edition)
+{
+    DlcResult r;
+    DlcSource s;
+    if (!open_source(src, s, &r.error)) { // a file that is no Xbox disc image
+        r.state = DlcResult::NotInstaller;
+        return r;
+    }
+    // This edition's title update is copied, never another's
+    const auto ed = std::find_if(std::begin(kEditions), std::end(kEditions), [&](const auto &e) { return e.edition == edition; });
+    std::wstring update_dir; // relative, with its backslash
+    const std::vector<UpdateDir> updates = update_dirs(s);
+    const bool any_update = !updates.empty();
+    std::vector<std::wstring> roots; // the folders holding the update folders (the installer's "content")
+    for (const UpdateDir &u : updates) {
+        roots.push_back(u.root);
+        if (ed != std::end(kEditions) && is_ng04_update(u.hash, ed->bit)) update_dir = u.dir;
+    }
+    // The packs: every content folder in the $c (v1) or c (v2) beside the update folders, or anywhere when there are
+    // none (a folder exported with the packs only)
+    auto pack_rel = [&](const std::wstring &p) -> size_t { // where the content id starts, or npos
+        std::wstring l = lower(p);
+        for (const wchar_t *c : {L"$c\\", L"c\\"})
+            for (size_t at = l.find(c); at != std::wstring::npos; at = l.find(c, at + 1)) {
+                if (at && l[at - 1] != L'\\') continue;
+                std::wstring before = l.substr(0, at);
+                if (!roots.empty() && std::find(roots.begin(), roots.end(), before) == roots.end()) continue;
+                return at + wcslen(c);
+            }
+        return std::wstring::npos;
+    };
+    std::vector<std::pair<const Entry *, std::wstring>> packs; // the file, its path under $c
+    for (const Entry &e : s.files) {
+        size_t at = pack_rel(e.path);
+        if (at != std::wstring::npos && e.path.find(L'\\', at) != std::wstring::npos) packs.push_back({&e, e.path.substr(at)});
+    }
+    if (!any_update && packs.empty()) {
+        r.state = DlcResult::NotInstaller;
+        r.error = L"no Hurricane Packs installer here (content\\$u and $c, or content\\uNTSC, uPAL and c)";
+        return r;
     }
     std::wstring t = ng04_tdata(hdd);
-    if (!copy_tree(content + L"\\$u", t + L"\\$u", error)) return false;
-    if (is_dir(content + L"\\$c") && !copy_tree(content + L"\\$c", t + L"\\$c", error)) return false;
-    return true;
+    if (!update_dir.empty()) {
+        // the update replaces the one installed (its files, of whichever edition, all of them)
+        if (is_dir(t + L"\\$u") && !remove_tree(t + L"\\$u")) {
+            r.error = L"cannot delete " + t + L"\\$u (is the game running?)";
+            return r;
+        }
+        for (const Entry &e : s.files)
+            if (e.path.size() > update_dir.size() && !lower(e.path).compare(0, update_dir.size(), lower(update_dir)) &&
+                !copy_out(s, e, t + L"\\$u\\" + e.path.substr(update_dir.size()), &r.error))
+                return r;
+        r.update = true;
+    }
+    for (const auto &p : packs)
+        if (!copy_out(s, *p.first, t + L"\\$c\\" + p.second, &r.error)) return r;
+    r.state = DlcResult::Done;
+    return r;
 }
 
 bool export_dlc(const std::wstring &hdd, const std::wstring &dest, std::wstring *made, std::wstring *error)
@@ -461,6 +645,7 @@ void extract(const std::wstring &iso, const std::wstring &dest, Progress &p)
         p.state = 3;
     };
     p.state = 1;
+    p.check_failed = false;
     std::vector<Entry> files;
     std::wstring error;
     if (!list(iso, files, &error)) return fail(error);
@@ -509,8 +694,12 @@ void extract(const std::wstring &iso, const std::wstring &dest, Progress &p)
         p.state = 4;
         return;
     }
-    std::wstring detail;
-    if (!check_game(dest, &detail)) return fail(L"installed, but " + detail);
+    // the copy checked as it is on disk (the image was checked before: this catches a bad write)
+    const GameCheck c = check_game(dest);
+    if (!c.ok()) {
+        p.check_failed = true;
+        return fail(c.detail);
+    }
     p.state = 2;
 }
 

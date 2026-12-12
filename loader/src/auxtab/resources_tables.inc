@@ -98,6 +98,58 @@ static const Hle kAuxResourcesXOD[] = {
     {0x000ec000u, "Get2DSurfaceDesc", (void *)&D3D_Get2DSurfaceDesc, "s s s", false}, // jmp thunk to 0x000ee7d0
     {0, nullptr, nullptr, "", false},
 };
+static const Hle kAuxResourcesEU[] = {
+    {0x003cbea0u, "D3DDevice_CreateVertexBuffer2", (void *)&D3DDevice_CreateVertexBuffer2, "s", true}, // x2.1 0x003c97e0
+    {0x003cc690u, "D3DResource_AddRef", (void *)&D3DResource_AddRef, "s", true}, // x2.1 0x003c9fd0
+    {0x003cc6d0u, "D3DResource_Release", (void *)&D3DResource_Release, "s", true}, // x2.1 0x003ca010
+    {0x003cc580u, "D3D_DestroyResource_0__LTCG_edi1", (void *)&D3D_DestroyResource, "edi", false}, // x2.1 0x003c9ec0
+    {0x003d1170u, "D3D_GetLevelInfo", (void *)&D3D_GetLevelInfo, "s s s s s s s s", false}, // x2.1 0x003ceab0
+    {0x003cc830u, "D3D_CreateSurfaceHeader", (void *)&D3D_CreateSurfaceHeader, "eax edi s s", true}, // x2.1 0x003ca170
+    {0x003cac40u, "D3DTexture_GetSurfaceLevel2", (void *)&D3DTexture_GetSurfaceLevel2, "eax s", true}, // x2.1 0x003c8580
+    {0x003d10d0u, "Get2DSurfaceDesc", (void *)&D3D_Get2DSurfaceDesc, "edi ebx esi", false}, // x2.1 0x003cea10
+    {0, nullptr, nullptr, "", false},
+};
+static const Hle kAuxResourcesNG04EU[] = {
+    {0x0039ef80u, "D3DDevice_CreateVertexBuffer2", (void *)&D3DDevice_CreateVertexBuffer2, "s", true}, // x2.1 0x003c97e0
+    {0x0039f770u, "D3DResource_AddRef", (void *)&D3DResource_AddRef, "s", true}, // x2.1 0x003c9fd0
+    {0x0039f7b0u, "D3DResource_Release", (void *)&D3DResource_Release, "s", true}, // x2.1 0x003ca010
+    {0x0039f660u, "D3D_DestroyResource_0__LTCG_edi1", (void *)&D3D_DestroyResource, "edi", false}, // x2.1 0x003c9ec0
+    {0x003a41b0u, "D3D_GetLevelInfo", (void *)&D3D_GetLevelInfo, "s s s s s s s s", false}, // x2.1 0x003ceab0
+    {0x0039f910u, "D3D_CreateSurfaceHeader", (void *)&D3D_CreateSurfaceHeader, "eax edi s s", true}, // x2.1 0x003ca170
+    {0x0039dd20u, "D3DTexture_GetSurfaceLevel2", (void *)&D3DTexture_GetSurfaceLevel2, "eax s", true}, // x2.1 0x003c8580
+    {0x003a4110u, "Get2DSurfaceDesc", (void *)&D3D_Get2DSurfaceDesc, "edi ebx esi", false}, // x2.1 0x003cea10
+    {0, nullptr, nullptr, "", false},
+};
+static const Hle kAuxResourcesNG04EUTomoe[] = {
+    {0x00341f70u, "D3DPalette_Lock2", (void *)&D3DPalette_Lock2, "s s", true},
+    {0x0033dd30u, "D3DResource_AddRef", (void *)&D3DResource_AddRef, "s", true},
+    {0x0033dd70u, "D3DResource_Release", (void *)&D3DResource_Release, "s", true},
+    {0x0033dc10u, "D3D_DestroyResource", (void *)&D3D_DestroyResource, "s", false},
+    {0x0033de60u, "D3DSurface_LockRect", (void *)&D3DSurface_LockRect, "s s s s", true},
+    {0, nullptr, nullptr, "", false},
+};
+static const Hle kAuxResourcesNG04EUTU[] = {
+    {0x003b2a00u, "D3DDevice_CreateVertexBuffer2", (void *)&D3DDevice_CreateVertexBuffer2, "s", true}, // x2.1 0x003c97e0
+    {0x003b31f0u, "D3DResource_AddRef", (void *)&D3DResource_AddRef, "s", true}, // x2.1 0x003c9fd0
+    {0x003b3230u, "D3DResource_Release", (void *)&D3DResource_Release, "s", true}, // x2.1 0x003ca010
+    {0x003b30e0u, "D3D_DestroyResource_0__LTCG_edi1", (void *)&D3D_DestroyResource, "edi", false}, // x2.1 0x003c9ec0
+    {0x003b7c30u, "D3D_GetLevelInfo", (void *)&D3D_GetLevelInfo, "s s s s s s s s", false}, // x2.1 0x003ceab0
+    {0x003b3390u, "D3D_CreateSurfaceHeader", (void *)&D3D_CreateSurfaceHeader, "eax edi s s", true}, // x2.1 0x003ca170
+    {0x003b17a0u, "D3DTexture_GetSurfaceLevel2", (void *)&D3DTexture_GetSurfaceLevel2, "eax s", true}, // x2.1 0x003c8580
+    {0x003b7b90u, "Get2DSurfaceDesc", (void *)&D3D_Get2DSurfaceDesc, "edi ebx esi", false}, // x2.1 0x003cea10
+    {0, nullptr, nullptr, "", false},
+};
+static const Hle kAuxResourcesNG04JPD[] = {
+    {0x00373240u, "D3DDevice_CreateVertexBuffer2", (void *)&D3DDevice_CreateVertexBuffer2, "s", true}, // x2.1 0x003c97e0
+    {0x00373a30u, "D3DResource_AddRef", (void *)&D3DResource_AddRef, "s", true}, // x2.1 0x003c9fd0
+    {0x00373a70u, "D3DResource_Release", (void *)&D3DResource_Release, "s", true}, // x2.1 0x003ca010
+    {0x00373920u, "D3D_DestroyResource_0__LTCG_edi1", (void *)&D3D_DestroyResource, "edi", false}, // x2.1 0x003c9ec0
+    {0x00378470u, "D3D_GetLevelInfo", (void *)&D3D_GetLevelInfo, "s s s s s s s s", false}, // x2.1 0x003ceab0
+    {0x00373bd0u, "D3D_CreateSurfaceHeader", (void *)&D3D_CreateSurfaceHeader, "eax edi s s", true}, // x2.1 0x003ca170
+    {0x00371fe0u, "D3DTexture_GetSurfaceLevel2", (void *)&D3DTexture_GetSurfaceLevel2, "eax s", true}, // x2.1 0x003c8580
+    {0x003783d0u, "Get2DSurfaceDesc", (void *)&D3D_Get2DSurfaceDesc, "edi ebx esi", false}, // x2.1 0x003cea10
+    {0, nullptr, nullptr, "", false},
+};
 const Hle *hle_resource_table_aux(const char *xbe, size_t *count)
 {
     if (!strcmp(xbe, "NinjaTomoe")) {
@@ -135,6 +187,26 @@ const Hle *hle_resource_table_aux(const char *xbe, size_t *count)
     if (!strcmp(xbe, "XOD")) {
         *count = sizeof kAuxResourcesXOD / sizeof kAuxResourcesXOD[0] - 1;
         return kAuxResourcesXOD;
+    }
+    if (!strcmp(xbe, "EU")) {
+        *count = sizeof kAuxResourcesEU / sizeof kAuxResourcesEU[0] - 1;
+        return kAuxResourcesEU;
+    }
+    if (!strcmp(xbe, "NG04EU")) {
+        *count = sizeof kAuxResourcesNG04EU / sizeof kAuxResourcesNG04EU[0] - 1;
+        return kAuxResourcesNG04EU;
+    }
+    if (!strcmp(xbe, "NG04EUTomoe")) {
+        *count = sizeof kAuxResourcesNG04EUTomoe / sizeof kAuxResourcesNG04EUTomoe[0] - 1;
+        return kAuxResourcesNG04EUTomoe;
+    }
+    if (!strcmp(xbe, "NG04EUTU")) {
+        *count = sizeof kAuxResourcesNG04EUTU / sizeof kAuxResourcesNG04EUTU[0] - 1;
+        return kAuxResourcesNG04EUTU;
+    }
+    if (!strcmp(xbe, "NG04JPD")) {
+        *count = sizeof kAuxResourcesNG04JPD / sizeof kAuxResourcesNG04JPD[0] - 1;
+        return kAuxResourcesNG04JPD;
     }
     *count = 0;
     return nullptr;

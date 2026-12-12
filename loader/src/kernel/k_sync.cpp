@@ -4,6 +4,7 @@
 // Dispatcher objects that live in Xbox memory (KEVENT, KTIMER, KSEMAPHORE, critical sections) keep their
 // state in the Xbox structure (SignalState is the truth, game code may read or write it directly); a host
 // event per object address is only used to wake waiters.
+#include "image.h"
 #include "kernel/kexports.h"
 #include "kernel/nt.h"
 #include "xthread.h"
@@ -381,7 +382,7 @@ NTSTATUS __stdcall KeWaitForSingleObject(void *Object, uint32_t WaitReason, uint
         const uint32_t *top = (const uint32_t *)((NT_TIB *)NtCurrentTeb())->StackBase;
         for (int i = 0, k = 0; i < 256 && k < 3 && sp + i < top; i++) {
             uint32_t v = sp[i];
-            if (v >= 0x00011000 && v < 0x0037A480) site[k++] = v;
+            if (in_xbe_image(v)) site[k++] = v; // the program's code, its libraries' too
         }
         std::lock_guard<std::mutex> lk(g_wait_mu);
         WaitStat *w = nullptr;

@@ -13,20 +13,19 @@ bool running_game(Game g);
 bool running_program(Program p);
 bool running_unknown(); // no profile: a program the port does not know
 
-// The title menu's EXIT GAME row: each game's own way (ngb_exitmenu.cpp, ng04_exitmenu.cpp)
-enum class ExitMenu : uint8_t { None, Ngb, Ng04 };
-// Ⓐ on the Live boxes' dashboard choices when the port's dashboard cannot run: cancel as Ⓑ (ngb_livedash.cpp)
-enum class LiveBoxes : uint8_t { None, Ngb, Ng04 };
 
 // What the loader installs into a program's code before it starts (main.cpp)
 struct Patches {
     bool black = false;          // BLACK's own: timing, mouse look, auto-aim, FOV, front end, 60 fps, PC SETTINGS, vertex snap
     bool aspect = false;         // widescreen shapes other than 16:9 (the build's 16/9 constant is known)
     bool hud_probe = false;      // the HUD's sides wider than 16:9: in play as the game's HUD routine says (its 2D is known)
-    ExitMenu exit_menu = ExitMenu::None;
+    // the title menu's EXIT GAME row, each game's own way, at the build's addresses (ngb_exitmenu.cpp, ng04_exitmenu.cpp)
+    const NgbExitMenuSites *ngb_exit_menu = nullptr;
+    const Ng04ExitMenuSites *ng04_exit_menu = nullptr;
     bool music51 = false;        // the music player's six channels at -96 dB (Ninja Gaiden Black's 5.1 music)
     bool cpu_textures = false;   // the ripple textures the game makes on the CPU, kept
     bool saved_volumes = false;  // the saved sound volumes at a cold start
-    LiveBoxes live_boxes = LiveBoxes::None;
+    // Ⓐ on the Live boxes' dashboard choices when the port's dashboard cannot run: cancel as Ⓑ (ngb_livedash.cpp)
+    const PatchSites *live_boxes = nullptr;
 };
 Patches patches_for(const BuildProfile *p);

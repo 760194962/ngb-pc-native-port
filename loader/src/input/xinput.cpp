@@ -14,11 +14,11 @@
 #include "d3d/draw.h"
 #include "d3d/host.h"
 #include "d3d/perfhud.h"
-#include "input/bindings.h"
+#include "games/black/input/bindings.h"
 #include "input/padkeys.h"
 #include "input/mouse.h"
-#include "input/mouselook.h"
-#include "input/movies.h"
+#include "games/black/input/mouselook.h"
+#include "games/black/input/movies.h"
 #include "input/sdlpad.h"
 
 #include <algorithm>
@@ -200,11 +200,16 @@ void parse_presses()
     if (!g_presses.empty()) logf("[input] %zu scripted presses", g_presses.size());
 }
 
-// Tests: show in-game hint N as the game does (FUN_0012B3C0: eax = N, arguments the HUD (*0x2D12E4 + 0xC) and a
+// Tests: show in-game hint N as BLACK does (FUN_0012B3C0: eax = N, arguments the HUD (*0x2D12E4 + 0xC) and a
 // 16-byte vector it keeps at +0x22B0; FUN_0012C110 is the game's own caller). Hints 12, 13, 23, 87 and 24 stop the game
-// until A (PRESS A TO CONTINUE).
+// until A (PRESS A TO CONTINUE). BLACK's addresses: refused for any other program (they would read and call into
+// whatever lies there; docs/33 stage 1).
 void show_hint(int id)
 {
+    if (!running_game(Game::Black)) {
+        logf("[input] tests: hint %d is BLACK's test, not for this program", id);
+        return;
+    }
     uint32_t root = *(const uint32_t *)(uintptr_t)0x002D12E4;
     uint32_t hud = root ? *(const uint32_t *)(uintptr_t)(root + 0xC) : 0;
     if (!hud) {

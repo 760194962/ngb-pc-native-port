@@ -2,13 +2,13 @@ cmake_minimum_required(VERSION 3.24)
 if(POLICY CMP0184)
   cmake_policy(SET CMP0184 NEW) # MSVC_RUNTIME_CHECKS property
 endif()
-project(black_loader VERSION 2.3.1.2 LANGUAGES C CXX) # the release number (About box, first log line); a 4th part for a fix release
+project(black_loader VERSION 3.0.0 LANGUAGES C CXX) # the release number (About box, first log line); a 4th part for a fix release
 if(PROJECT_VERSION_TWEAK STREQUAL "")
   set(NGB_VERSION_TWEAK 0)
 else()
   set(NGB_VERSION_TWEAK ${PROJECT_VERSION_TWEAK})
 endif()
-set(NGB_VERSION_STRING "${PROJECT_VERSION}") # test packages carry -tN (1.1.5-t..1.1.8-t, 2.2.0-t1, -t2); releases none
+set(NGB_VERSION_STRING "3.0.0") # test packages carry -tN (1.1.5-t..1.1.8-t, 2.2.0-t1, -t2); releases none
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
   message(FATAL_ERROR "The loader must be 32-bit: configure with -A Win32 (or use the 'win32' preset).")
@@ -39,34 +39,41 @@ add_library(blackrt SHARED
   src/image.cpp
   src/xthread.cpp
   src/hooks.cpp
-  src/timing.cpp
+  src/games/black/timing.cpp
   src/game_load.cpp
-  src/fov.cpp
-  src/ngb_aspect.cpp
-  src/ngb_exitmenu.cpp
-  src/ng04_exitmenu.cpp
-  src/ngb_livedash.cpp
-  src/ngb_cpu_textures.cpp
-  src/ngb_sound_boot.cpp
-  src/fe/calls.cpp
-  src/fe/vars.cpp
-  src/fe/pc_settings.cpp
-  src/fe/apt.cpp
-  src/fe/pages.cpp
-  src/fe/bind_list.cpp
-  src/fe/pause_ui.cpp
-  src/input/mouselook.cpp
-  src/input/autoaim.cpp
-  src/input/bindings.cpp
+  src/games/black/fov.cpp
+  src/games/ngb/ngb_aspect.cpp
+  src/games/ngb/ngb_music51.cpp
+  src/games/ngb/ngb_exitmenu.cpp
+  src/games/ng04/ng04_exitmenu.cpp
+  src/games/ninja_gaiden/ngb_livedash.cpp
+  src/games/ninja_gaiden/ngb_cpu_textures.cpp
+  src/games/ninja_gaiden/ngb_sound_boot.cpp
+  src/games/black/fe/calls.cpp
+  src/games/black/fe/vars.cpp
+  src/games/black/fe/pc_settings.cpp
+  src/games/black/fe/apt.cpp
+  src/games/black/fe/pages.cpp
+  src/games/black/fe/bind_list.cpp
+  src/games/black/fe/pause_ui.cpp
+  src/games/black/input/mouselook.cpp
+  src/games/black/input/autoaim.cpp
+  src/games/black/input/bindings.cpp
+  ../shared/keynames.cpp
+  ../shared/sha256.cpp
   src/input/padkeys.cpp
   src/input/mouse.cpp
-  src/input/movies.cpp
+  src/games/black/input/movies.cpp
   src/audio/ep_surround.cpp
   src/audio/gp_effects.cpp
   src/audio/hrtf.cpp
   src/audio/reverb.cpp
   src/settings.cpp
   src/game_features.cpp
+  src/code_patch.cpp
+  src/frame_end.cpp
+  src/title_update.cpp
+  src/games/ninja_gaiden/xtex.cpp
   src/perf.cpp
   src/sha1.cpp
   src/kernel/ktable.cpp
@@ -90,7 +97,7 @@ add_library(blackrt SHARED
   src/net/dashfonts.cpp
   src/fiber.cpp
   src/kernel/k_content.cpp
-  src/ngb/d3d_ngb.cpp
+  src/games/ngb/d3d_ngb.cpp
   src/d3d/dispatch.cpp
   src/d3d/device.cpp
   src/d3d/frame_clock.cpp
@@ -116,7 +123,7 @@ add_library(blackrt SHARED
   src/audio/output.cpp
   src/input/xinput.cpp
 )
-target_include_directories(blackrt PRIVATE src)
+target_include_directories(blackrt PRIVATE src ../shared) # shared/: what the launcher reads too (known_xbes.inc)
 target_compile_definitions(blackrt PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE
   BLACK_VERSION="${NGB_VERSION_STRING}")
 target_compile_options(blackrt PRIVATE /W3 /utf-8 /EHsc)
@@ -185,8 +192,17 @@ ngb_game_program(ng04 2 "Ninja Gaiden" "Ninja Gaiden (2004)")
 
 # The launcher (project/docs/08): installs and starts the game, display / graphics card / controls / saves.
 add_executable(launcher WIN32 ../launcher/src/main.cpp ../launcher/src/strings.cpp ../launcher/src/install.cpp
-  ../launcher/src/saves.cpp ../launcher/src/keys.cpp
+  ../launcher/src/saves.cpp ../launcher/src/keys.cpp ../shared/keynames.cpp ../shared/sha256.cpp
   ../launcher/src/launcher.rc)
+target_include_directories(launcher PRIVATE ../shared) # known_xbes.inc, padlayout.h, keynames: what the loader reads too
+# Tests of the code the loader and the launcher share, run by every build (a failure fails it; docs/34): the key names
+# and the layout (tests/shared_tests.cpp). Not packed.
+add_executable(shared_tests ../tests/shared_tests.cpp ../shared/keynames.cpp ../shared/sha256.cpp)
+target_link_libraries(shared_tests PRIVATE bcrypt)
+target_include_directories(shared_tests PRIVATE ../shared)
+target_compile_options(shared_tests PRIVATE /W3 /utf-8 /EHsc)
+add_custom_command(TARGET shared_tests POST_BUILD COMMAND shared_tests COMMENT "shared tests")
+add_dependencies(launcher shared_tests)
 set_target_properties(launcher PROPERTIES OUTPUT_NAME "Ninja Gaiden Black&2004 PC Launcher") # the user's name, 2026-11-18
 ngb_version_info(launcher VFT_APP "Ninja Gaiden Black & 2004 PC Launcher" "Ninja Gaiden Black&2004 PC Launcher.exe")
 target_compile_definitions(launcher PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS _WIN32_WINNT=0x0A00 WINVER=0x0A00

@@ -10,6 +10,7 @@
 //
 // The replacement below does exactly what XAPI's did and, before switching, moves StackBase / StackLimit to the
 // kernel stack the new esp lies in (or back to the thread's own stack when the fiber switches back).
+#include "code_patch.h"
 #include "fiber.h"
 
 #include "common.h"
@@ -95,12 +96,7 @@ bool install_fiber_switch(const BuildProfile &profile)
              at[0], at[1], at[2]);
         return false;
     }
-    DWORD old;
-    VirtualProtect(at, 8, PAGE_EXECUTE_READWRITE, &old);
-    at[0] = 0xE9;
-    int32_t rel = (int32_t)((uintptr_t)&switch_to_fiber - (uintptr_t)(at + 5));
-    memcpy(at + 1, &rel, 4);
-    VirtualProtect(at, 8, old, &old);
+    codepatch::branch(profile.switch_to_fiber, 0xE9, (const void *)&switch_to_fiber);
     logf("fiber: SwitchToFiber at 0x%08x replaced (TEB stack bounds follow the fiber stacks)", profile.switch_to_fiber);
     return true;
 }

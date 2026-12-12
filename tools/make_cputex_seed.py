@@ -1,4 +1,4 @@
-"""The ripple texture seed shipped beside the game program (cpu_textures.bin, read by loader/src/ngb_cpu_textures.cpp):
+"""The ripple texture seed shipped beside the game program (cpu_textures.bin, read by loader/src/games/ninja_gaiden/ngb_cpu_textures.cpp):
 the textures FUN_000C64D0 (x2.1) computes on the CPU, kept by test runs in their cache\\cpu_textures.bin, so a new
 player's first start copies them as later starts do (they were the one fixed spike left on a first start). Data the
 game's code computes from its arguments and constants, no code (the user, 2026-11-16).

@@ -10,7 +10,7 @@
 
 namespace padkeys {
 
-// The pad inputs, in the order of black.ini and the launcher's Controls page
+// The pad inputs, in the order of black.ini and the launcher's Controls page (shared/padlayout.h)
 enum Input {
     kA, kB, kX, kY, kBlack, kWhite, kLT, kRT, kStart, kBack, kLThumb, kRThumb,
     kDUp, kDDown, kDLeft, kDRight,

@@ -1,25 +1,25 @@
 // blackrt.dll entry: BlackMain is called by black.exe (the address-space stub) and never returns.
+#include "title_update.h"
+#include "sha256.h"
 #include "common.h"
 #include "fiber.h"
 
 #include <algorithm>
-#include <cmath>
-#include <cstring>
 #include <vector>
 
 #include "build_profile.h"
 #include "game_features.h"
 #include "d3d/dispatch.h"
 #include "d3d/host.h"
-#include "fe/calls.h"
-#include "fe/pages.h"
-#include "fov.h"
+#include "games/black/fe/calls.h"
+#include "games/black/fe/pages.h"
+#include "games/black/fov.h"
 #include "hooks.h"
 #include "image.h"
-#include "timing.h"
+#include "games/black/timing.h"
 #include "settings.h"
-#include "input/autoaim.h"
-#include "input/mouselook.h"
+#include "games/black/input/autoaim.h"
+#include "games/black/input/mouselook.h"
 #include "kernel/ktable.h"
 #include "kernel/xboxkrnl.h"
 #include "net/nvnet.h"
@@ -30,6 +30,7 @@
 #include "net/dashfonts.h"
 #include "perf.h"
 #include "xbe.h"
+#include "games/games.h"
 #include "xthread.h"
 
 namespace xd3d {
@@ -50,34 +51,6 @@ namespace {
 HANDLE g_exit_event;
 std::atomic<int> g_exit_code{-1};
 Xbe g_xbe;
-
-// Ninja Gaiden Black's music and movie player on surround speakers (Dolby Digital / DTS / Dolby Surround): it splits the
-// sound into six channels in three buffers and gives each channel the music volume from its table (0x44D926 in x2.1,
-// hundredths of a dB: -962 is -9.62 dB), but the function that sets one channel's (FUN_00331940) multiplies it by ten
-// first (lea ecx,[ecx+ecx*4]; shl ecx,1): -96.2 dB, the opening movie and the title music silent with 5.1 on. The stereo
-// path sets the buffer's volume and never comes here. The ten goes (five NOPs); found by its bytes, the same at 0x331958
-// in every Black build; Ninja Gaiden 2004 has no such code.
-static void install_music51_fix()
-{
-    static const uint8_t pat[] = {0x8D, 0x0C, 0x89, 0xD1, 0xE1, 0x85, 0xC9, 0x7E, 0x04, 0x33, 0xC9,
-                                  0xEB, 0x0D, 0x81, 0xF9, 0xF0, 0xD8, 0xFF, 0xFF};
-    const XbeSection *t = g_xbe.section_named(".text");
-    if (!t) return;
-    uint8_t *p = (uint8_t *)(uintptr_t)t->vaddr, *hit = nullptr;
-    int hits = 0;
-    for (uint32_t i = 0; i + sizeof pat <= t->vsize; i++)
-        if (p[i] == pat[0] && !memcmp(p + i, pat, sizeof pat)) hit = p + i, hits++;
-    if (hits != 1) {
-        if (hits) logf("music 5.1: the x10 found %d times, left as it is", hits);
-        return;
-    }
-    DWORD old;
-    VirtualProtect(hit, 5, PAGE_EXECUTE_READWRITE, &old);
-    memset(hit, 0x90, 5);
-    VirtualProtect(hit, 5, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), hit, 5);
-    logf("music 5.1: the channel volumes' x10 at 0x%08x removed", (uint32_t)(uintptr_t)hit);
-}
 
 // black.exe is a Windows-subsystem program, so a double-click shows only the game window. Started from a command
 // prompt it attaches to that console for the short summary (logc lines, --help, --info); output redirected to a file
@@ -178,6 +151,55 @@ bool g_game_from_default; // no game on the command line: found beside the progr
 constexpr uint32_t kTitleBlack = 0x5443000D, kTitleNg04 = 0x54430003;
 const char *kLauncherName = "Ninja Gaiden Black&2004 PC Launcher.exe";
 
+// Command-line flags that set a black.ini setting for this run: each becomes the file's line "key = value", read by the
+// same code as the file (settings.cpp kSettings) after it, so the file does not override it and settings_save does not
+// write it. value nullptr: the next argument. (docs/33 stage 3: up to then each flag parsed its value its own way, and
+// some clamped it differently from black.ini.) --window, --resolution and --audio, which black.ini cannot say as one
+// line, are below in parse_args.
+struct CliSetting {
+    const wchar_t *flag;
+    const char *key;
+    const char *value;
+};
+const CliSetting kCliSettings[] = {
+    {L"--online", "online", "1"}, // the launcher's Register console
+    {L"--offline", "online", "0"},
+    {L"--online-dns-mode", "online_dns_mode", nullptr}, // insignia / insigniadns / console
+    {L"--online-insigniadns", "online_insigniadns", nullptr},
+    {L"--multicore", "multicore", "1"},
+    {L"--msaa", "msaa", nullptr},
+    {L"--normal-aspect", "widescreen", "0"},
+    {L"--aspect", "aspect", nullptr}, // W:H widescreen shape (Ninja Gaiden Black: 16:9, 16:10, 21:9)
+    {L"--fullscreen", "fullscreen", "1"}, // this run only: neither black.ini's mode nor where its Alt+Enter goes is saved
+    {L"--windowed", "fullscreen", "0"},
+    {L"--fullscreen-res", "fullscreen_res", nullptr},
+    {L"--no-reverb", "reverb", "0"},
+    {L"--reverb-gain", "reverb_gain", nullptr},
+    {L"--compile-budget", "compile_budget", nullptr},
+    {L"--keep-refresh", "exclusive_60hz", "0"},
+    {L"--present-early", "low_latency_present", nullptr},
+    {L"--no-aa", "aa", "0"},
+    {L"--no-seamfill", "seamfill", "0"},
+    {L"--vsync", "vsync", "1"},
+    {L"--perfhud", "perfhud", "1"},
+    {L"--aniso", "aniso", nullptr},
+    {L"--fps", "fps", nullptr},
+    {L"--mouse-sens", "mouse_sens", nullptr},
+    {L"--mouse-invert", "mouse_invert", "1"},
+    {L"--autoaim", "autoaim", "1"},
+    {L"--no-autoaim", "autoaim", "0"},
+    {L"--language", "language", nullptr}, // the console's language, 1-9
+    {L"--fov", "fov", nullptr},
+    {L"--no-movie-skip", "skipanymovie", "0"},
+    {L"--timer-vblank", "timer_vblank", "1"},
+    {L"--gamma", "gamma", nullptr},
+    {L"--gain", "gain", nullptr},
+    {L"--scale", "scale", nullptr},
+    {L"--online-eeprom", "online_eeprom", nullptr}, // Insignia (project/docs/09): these three turn online play on too
+    {L"--online-hdd", "online_hdd", nullptr},
+    {L"--online-dns", "online_dns", nullptr},
+};
+
 bool parse_args()
 {
     int argc = 0;
@@ -191,6 +213,18 @@ bool parse_args()
             out = argv[++i];
             return true;
         };
+        const CliSetting *cs = nullptr;
+        for (const CliSetting &c : kCliSettings)
+            if (a == c.flag) cs = &c;
+        if (cs) {
+            std::wstring v;
+            if (!cs->value && !next(v)) return false;
+            settings_cli_flag(cs->key, cs->value ? std::string(cs->value) : narrow(v));
+            if (a == L"--online-eeprom" || a == L"--online-hdd" || a == L"--online-dns") settings_cli_flag("online", "1");
+            if (!strcmp(cs->key, "fullscreen")) settings_mark_cli("fullscreen_kind"); // nor where Alt+Enter goes
+            if (!strcmp(cs->key, "scale")) settings_mark_cli("render"); // else black.ini's render replaced it (r287)
+            continue;
+        }
         if (a == L"--info") g_cfg.info_only = true;
         else if (a == L"--trace") g_cfg.trace = true;
         else if (a == L"--verbose") g_cfg.verbose = true;
@@ -238,15 +272,6 @@ bool parse_args()
             g_cfg.probe[g_cfg.probe_count++] = (uint32_t)wcstoul(v.c_str(), nullptr, 16);
         }
         else if (a == L"--strict") g_cfg.strict = true;
-        else if (a == L"--online-eeprom" || a == L"--online-hdd" || a == L"--online-dns") { // Insignia (project/docs/09)
-            std::wstring &dst = a == L"--online-eeprom" ? g_cfg.online_eeprom : a == L"--online-hdd" ? g_cfg.online_hdd : g_cfg.online_dns;
-            if (!next(dst)) return false;
-            g_cfg.online = true;
-            settings_mark_cli("online");
-            settings_mark_cli(a == L"--online-eeprom" ? "online_eeprom" : a == L"--online-hdd" ? "online_hdd" : "online_dns");
-        }
-        else if (a == L"--offline") { g_cfg.online = false; settings_mark_cli("online"); }
-        else if (a == L"--online") { g_cfg.online = true; settings_mark_cli("online"); } // the launcher's Register console
         else if (a == L"--online-unplugged") g_cfg.online_unplugged = true; // with the online files: no cable
         else if (a == L"--online-config-out") { if (!next(g_cfg.online_config_out)) return false; }
         else if (a == L"--return-xbe") { if (!next(g_cfg.return_xbe)) return false; }
@@ -254,20 +279,7 @@ bool parse_args()
         else if (a == L"--online-import") { if (!next(g_cfg.online_import)) return false; }
         else if (a == L"--online-new-console") { if (!next(g_cfg.online_new_console)) return false; }
         else if (a == L"--online-dash-from") { if (!next(g_cfg.online_dash_from) || !next(g_cfg.online_dash_out)) return false; }
-        else if (a == L"--online-dns-mode") { // insignia / insigniadns / console (black.ini online_dns_mode)
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.online_dns_console = v == L"console";
-            g_cfg.online_dns_pc = v == L"insigniadns";
-            settings_mark_cli("online_dns_mode");
-        }
-        else if (a == L"--online-insigniadns") {
-            if (!next(g_cfg.online_insigniadns)) return false;
-            settings_mark_cli("online_insigniadns");
-        }
-        else if (a == L"--multicore") { g_cfg.multicore = true; settings_mark_cli("multicore"); }
         else if (a == L"--set" && i + 1 < argc) settings_cli_set(narrow(argv[++i])); // a black.ini line, e.g. --set shadowsoft=0 (tests)
-        else if (a == L"--msaa" && i + 1 < argc) { g_cfg.msaa = std::clamp(_wtoi(argv[++i]), 0, 16); settings_mark_cli("msaa"); }
         else if (a == L"--game-cpu") {
             std::wstring v;
             if (!next(v)) return false;
@@ -275,24 +287,6 @@ bool parse_args()
         }
         else if (a == L"--skip-videos") g_cfg.skip_videos = true;
         else if (a == L"--hud-trace") g_cfg.hud_trace = true;
-        else if (a == L"--normal-aspect") { g_cfg.widescreen = false; settings_mark_cli("widescreen"); }
-        else if (a == L"--aspect") { // W:H widescreen shape (Ninja Gaiden Black: 16:9, 16:10, 21:9)
-            std::wstring v;
-            if (!next(v)) return false;
-            int w = 0, h = 0;
-            if (swscanf_s(v.c_str(), L"%d:%d", &w, &h) == 2 && w > 0 && h > 0) g_cfg.aspect_w = w, g_cfg.aspect_h = h;
-            settings_mark_cli("aspect");
-        }
-        // this run only: neither black.ini's mode nor where its Alt+Enter goes is saved from it
-        else if (a == L"--fullscreen") { g_cfg.display = DisplayMode::Borderless; settings_mark_cli("fullscreen"); settings_mark_cli("fullscreen_kind"); }
-        else if (a == L"--windowed") { g_cfg.display = DisplayMode::Window; settings_mark_cli("fullscreen"); settings_mark_cli("fullscreen_kind"); }
-        else if (a == L"--fullscreen-res") {
-            settings_mark_cli("fullscreen_res");
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.fs_window_res = v == L"window";
-        }
-        else if (a == L"--no-reverb") { g_cfg.reverb = false; settings_mark_cli("reverb"); }
         else if (a == L"--no-fog") g_cfg.no_fog = true;
         else if (a == L"--host-ffp") g_cfg.host_ffp = true;
         else if (a == L"--ffp-vs") g_cfg.ffp_vs = true; // tests: the generated fixed-function vertex shaders (off by default)
@@ -300,16 +294,8 @@ bool parse_args()
         else if (a == L"--log-vsh") g_cfg.log_vsh = true;
         else if (a == L"--no-cpu-tex") g_cfg.cpu_tex = false;
         else if (a == L"--no-saved-volumes") g_cfg.saved_volumes = false;
-        else if (a == L"--compile-budget") {
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.compile_budget_ms = _wtof(v.c_str());
-            settings_mark_cli("compile_budget");
-        }
         else if (a == L"--cpu-tex-verify") g_cfg.cpu_tex_verify = true;
         else if (a == L"--compile-port-shaders") g_cfg.compile_port_shaders = true;
-        else if (a == L"--keep-refresh") { g_cfg.fullscreen_60hz = false; settings_mark_cli("exclusive_60hz"); }
-        else if (a == L"--present-early" && i + 1 < argc) { g_cfg.present_early = _wtoi(argv[++i]) != 0; settings_mark_cli("low_latency_present"); }
         else if (a == L"--vsh-record") {
             if (!next(g_cfg.vsh_record)) return false;
         }
@@ -330,24 +316,7 @@ bool parse_args()
             if (!g_cfg.tsc_divisor) g_cfg.tsc_divisor = 1;
         }
         else if (a == L"--no-ramp") g_cfg.ramp = false;
-        else if (a == L"--no-aa") { g_cfg.aa = false; settings_mark_cli("aa"); }
-        else if (a == L"--no-seamfill") { g_cfg.seam_fill = false; settings_mark_cli("seamfill"); }
-        else if (a == L"--vsync") { g_cfg.vsync = true; settings_mark_cli("vsync"); }
-        else if (a == L"--perfhud") { g_cfg.perfhud = true; settings_mark_cli("perfhud"); }
-        else if (a == L"--aniso") {
-            settings_mark_cli("aniso");
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.aniso = std::clamp(_wtoi(v.c_str()), 1, 16);
-        }
         else if (a == L"--rescale-at") { if (!next(g_cfg.rescale_at)) return false; }
-        else if (a == L"--reverb-gain") {
-            settings_mark_cli("reverb_gain");
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.reverb_gain = (float)_wtof(v.c_str());
-            if (g_cfg.reverb_gain < 0.0f || g_cfg.reverb_gain > 8.0f) g_cfg.reverb_gain = 1.0f;
-        }
         else if (a == L"--background") g_cfg.background = true;
         else if (a == L"--api-count") g_cfg.api_count = true;
         else if (a == L"--trace-fog-ps") g_cfg.trace_fog_ps = true;
@@ -358,48 +327,21 @@ bool parse_args()
             if (!next(v)) return false;
             g_cfg.clip_seconds = (uint32_t)_wtoi(v.c_str());
         }
-        else if (a == L"--fps") {
-            settings_mark_cli("fps");
+        else if (a == L"--audio") { // stereo | mono | surround | ac3 | dts: black.ini's audio_mode, audio_ac3, audio_dts
             std::wstring v;
             if (!next(v)) return false;
-            g_cfg.fps = _wtoi(v.c_str()) == 60 ? 60 : 30;
-        }
-        else if (a == L"--mouse-sens") {
-            settings_mark_cli("mouse_sens");
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.mouse_sens = (float)_wtof(v.c_str());
-            if (g_cfg.mouse_sens < 0.05f || g_cfg.mouse_sens > 50.0f) g_cfg.mouse_sens = 2.0f;
-        } else if (a == L"--mouse-invert") { g_cfg.mouse_invert = true; settings_mark_cli("mouse_invert"); }
-        else if (a == L"--no-autoaim") { g_cfg.autoaim = false; settings_mark_cli("autoaim"); }
-        else if (a == L"--autoaim") { g_cfg.autoaim = true; settings_mark_cli("autoaim"); }
-        else if (a == L"--audio") { // stereo | mono | surround | ac3 | dts (black.ini audio_mode, audio_ac3, audio_dts)
-            settings_mark_cli("audio_mode");
-            settings_mark_cli("audio_ac3");
-            settings_mark_cli("audio_dts");
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.audio_mode = v == L"mono" ? 1 : v == L"surround" ? 2 : 0;
-            g_cfg.audio_ac3 = v == L"ac3";
-            g_cfg.audio_dts = v == L"dts";
-        } else if (a == L"--language") { // the console's language, 1-9 (black.ini language)
-            settings_mark_cli("language");
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.language = std::clamp(_wtoi(v.c_str()), 1, 9);
-        } else if (a == L"--fov") {
-            settings_mark_cli("fov");
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.fov = std::clamp((float)_wtof(v.c_str()), 50.0f, 120.0f);
+            settings_cli_flag("audio_mode", v == L"mono" ? "mono" : v == L"surround" ? "surround" : "stereo");
+            settings_cli_flag("audio_ac3", v == L"ac3" ? "1" : "0");
+            settings_cli_flag("audio_dts", v == L"dts" ? "1" : "0");
         } else if (a == L"--game-override") {
             if (!next(g_cfg.game_override)) return false;
+        } else if (a == L"--dump-settings") {
+            if (!next(g_cfg.dump_settings)) return false;
         } else if (a == L"--press-file") {
             if (!next(g_cfg.press_file)) return false;
-        } else if (a == L"--no-movie-skip") { g_cfg.skip_movies = false; settings_mark_cli("skipanymovie"); }
+        }
         else if (a == L"--no-sdl-pads") g_cfg.sdl_pads = false;
         else if (a == L"--no-pc-menus") g_cfg.pc_menus = false;
-        else if (a == L"--timer-vblank") { g_cfg.timer_vblank = true; settings_mark_cli("timer_vblank"); }
         else if (a == L"--display-vblank") g_cfg.display_vblank = true;
         else if (a == L"--frame-marker") g_cfg.frame_marker = true;
         else if (a == L"--tear-trace") g_cfg.tear_trace = true;
@@ -413,20 +355,7 @@ bool parse_args()
         else if (a == L"--perf-at") {
             if (!next(g_cfg.perf_at)) return false;
         }
-        else if (a == L"--gamma") {
-            settings_mark_cli("gamma");
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.gamma = (float)_wtof(v.c_str());
-            if (g_cfg.gamma < 0.2f || g_cfg.gamma > 5.0f) g_cfg.gamma = 1.0f;
-        } else if (a == L"--scale") {
-            settings_mark_cli("render");
-            settings_mark_cli("scale"); // else black.ini's scale replaced it (r287)
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.scale = (float)_wtof(v.c_str());
-            if (g_cfg.scale < 0.5f || g_cfg.scale > 10.0f) g_cfg.scale = 3.0f;
-        } else if (a == L"--resolution") {
+        else if (a == L"--resolution") {
             settings_mark_cli("render");
             std::wstring v;
             if (!next(v)) return false;
@@ -447,12 +376,6 @@ bool parse_args()
             g_cfg.window_w = _wtoi(v.c_str());
             size_t x = v.find_first_of(L"xX");
             g_cfg.window_h = x == std::wstring::npos ? 0 : _wtoi(v.c_str() + x + 1); // 0: from the aspect
-        } else if (a == L"--gain") {
-            settings_mark_cli("gain");
-            std::wstring v;
-            if (!next(v)) return false;
-            g_cfg.gain = (float)_wtof(v.c_str());
-            if (g_cfg.gain < 0.2f || g_cfg.gain > 5.0f) g_cfg.gain = 1.0f;
         } else if (a == L"--shot-every") {
             std::wstring v;
             if (!next(v)) return false;
@@ -536,18 +459,6 @@ bool parse_args()
     if (g_cfg.symbols_path.empty() && GetFileAttributesW(L"notes\\functions.csv") != INVALID_FILE_ATTRIBUTES)
         g_cfg.symbols_path = L"notes\\functions.csv";
     return true;
-}
-
-std::string sha256_hex(const std::vector<uint8_t> &data)
-{
-    BCRYPT_ALG_HANDLE alg = nullptr;
-    uint8_t digest[32] = {};
-    if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0) return "?";
-    BCryptHash(alg, nullptr, 0, (PUCHAR)data.data(), (ULONG)data.size(), digest, 32);
-    BCryptCloseAlgorithmProvider(alg, 0);
-    char hex[65];
-    for (int i = 0; i < 32; i++) snprintf(hex + i * 2, 3, "%02x", digest[i]);
-    return hex;
 }
 
 // --multicore (the launcher's automatic CPU cores): the game threads are not pinned, but on a hybrid CPU they stay on the
@@ -762,57 +673,15 @@ void error_box(const std::string &text)
 
 namespace {
 
-// A build of a known game that is not a known build (a newer or the player's own patch of x2.1, say): the known build
-// whose layout it has, or nullptr. Patches of Ninja Gaiden Black keep the US release's sections and addresses and
-// leave its libraries as they are (build_profile.h), so a profile holds when everything it names is where it says:
-// the title id, the replaced library sections, an rdtsc (0F 31) at each trapped site, the initializer tables inside
-// the image, SwitchToFiber reading its TLS index, the 16/9 float. Every game patch of the port checks its own bytes
-// first (expect()), so one that no longer fits stays off. Ninja Gaiden Black's builds all pass alike: one with x2.1's
-// HANZI section runs as x2.1, another as the US release.
-const BuildProfile *profile_by_shape(const Xbe &x)
-{
-    auto fits = [&](const BuildProfile &p) {
-        if (p.title_id != x.title_id || !p.sha256) return false;
-        for (const char *const *s = p.hooked_sections; *s; s++)
-            if (!x.section_named(*s)) return false;
-        for (int i = 0; i < p.rdtsc_site_count; i++) {
-            const uint8_t *b = x.at_va(p.rdtsc_sites[i], 2);
-            if (!b || b[0] != 0x0F || b[1] != 0x31) return false;
-        }
-        for (const InitTableRange &r : p.init_tables)
-            if (r.end > r.begin && !x.at_va(r.begin, r.end - r.begin)) return false;
-        if (p.switch_to_fiber) { // mov edx, [tls index]
-            const uint8_t *b = x.at_va(p.switch_to_fiber, 6);
-            uint32_t idx;
-            if (!b || b[0] != 0x8B || (memcpy(&idx, b + 2, 4), idx) != p.fiber_tls_index) return false;
-        }
-        if (p.aspect_const) {
-            const uint8_t *b = x.at_va(p.aspect_const, 4);
-            float f;
-            if (!b || std::fabs((memcpy(&f, b, 4), f) - 16.0f / 9.0f) > 1e-6f) return false;
-        }
-        return true;
-    };
-    const BuildProfile *first = nullptr;
-    for (const BuildProfile *p : kProfiles) {
-        if (!fits(*p)) continue;
-        if (p == &kProfileNgbHurricaneX21 || p == &kProfileNgbUs) {
-            // x2.1's HANZI section: 0x3000 bytes in the Chinese edition, 0x2000 in the Japanese one (its menus' text
-            // and EXIT GAME row follow the edition)
-            const XbeSection *h = x.section_named("HANZI");
-            if (!h) return &kProfileNgbUs;
-            return h->raw_size > 0x2000 ? &kProfileNgbHurricaneX21 : &kProfileNgbHurricaneJp;
-        }
-        if (!first) first = p;
-    }
-    return first;
-}
-
 int run(void *reserve, unsigned reserve_size)
 {
     if (!parse_args()) {
         usage();
         return 2;
+    }
+    if (!g_cfg.dump_settings.empty()) {
+        settings_dump(g_cfg.dump_settings);
+        return 0;
     }
     if (g_cfg.info_only) {
         std::string err;
@@ -896,29 +765,22 @@ int run(void *reserve, unsigned reserve_size)
     logf("xbe: '%s' title id %08X, base 0x%08x size 0x%x entry 0x%08x, %zu sections, %zu kernel imports", title.c_str(),
          g_xbe.title_id, g_xbe.base, g_xbe.size_of_image, g_xbe.entry, g_xbe.sections.size(), g_xbe.kernel_imports().size());
     std::string hash = sha256_hex(g_xbe.data);
-    // Ninja Gaiden 2004's disc program (1.02.04): on the console, with the title update on the hard disk
-    // (TDATA\54430003\$u, from Xbox Live or the Hurricane Packs' installer) the update runs instead; without it the
-    // disc's own program does (the user, 2026-10-31). The disc stays D: either way. The same for the disc's
-    // downloader.xbe (Xbox Live "NEW NOTICE!"): the update carries a newer one (1.06.04), and Xbox Live (Insignia) turns
-    // the disc's away with "update required" (r755).
-    const BuildProfile *as = build_profile_for(hash.c_str()); // the disc's file or the Redump one (kProfileAliases)
-    const BuildProfile *disc_prog = as == &kProfileNg04Disc         ? &kProfileNg04Tu
-                                    : as == &kProfileNg04Downloader ? &kProfileNg04DownloaderTu
-                                                                    : nullptr;
-    if (disc_prog) {
-        std::wstring file = g_cfg.xbe_path.substr(g_cfg.xbe_path.find_last_of(L"\\/") + 1);
-        std::wstring tu = host_full_path(g_cfg.hdd_dir) + L"\\Partition1\\TDATA\\54430003\\$u\\" + file;
-        Xbe update;
-        std::string why;
-        // the update itself, or a patch of it (tools/ng04_camera_menu.py) that keeps its layout
-        if (update.load(tu, why) && (sha256_hex(update.data) == disc_prog->sha256 || profile_by_shape(update) == disc_prog)) {
-            logf("xbe: Ninja Gaiden 2004's disc program 1.02.04; the title update on the hard disk runs instead (%s)", narrow(tu).c_str());
-            g_xbe = std::move(update);
-            g_cfg.xbe_path = tu;
-            hash = sha256_hex(g_xbe.data);
-        } else {
-            logf("xbe: Ninja Gaiden 2004's disc program 1.02.04 runs: no title update 1.06.04 on the hard disk (%s: %s)",
-                 narrow(tu).c_str(), why.empty() ? "another build" : why.c_str());
+    // A title update on the hard disk runs instead of the disc's program, as on the console (title_update.h). Ninja Gaiden
+    // 2004: the US disc 1.02.04's default.xbe and downloader.xbe by update 1.06.04's, the European disc 1.10.05's by its
+    // update 1.14.05's. The update comes from Xbox Live or the Hurricane Packs' installer; without it the disc's own
+    // program runs, and Xbox Live (Insignia) turns the disc's downloader away with "update required" (r755). The disc
+    // stays D: either way.
+    {
+        TitleUpdate tu = title_update_for(g_xbe, g_cfg.xbe_path);
+        const BuildProfile *as = build_profile_for(hash.c_str());
+        if (tu.runs) {
+            logf("xbe: %s %08x; the title update on the hard disk runs instead (%08x, %s)", as->name, g_xbe.version,
+                 tu.xbe.version, narrow(tu.path).c_str());
+            g_xbe = std::move(tu.xbe);
+            g_cfg.xbe_path = tu.path;
+            hash = tu.sha256;
+        } else if (!tu.path.empty()) {
+            logf("xbe: %s %08x runs: the hard disk's %s is %s", as->name, g_xbe.version, narrow(tu.path).c_str(), tu.why.c_str());
         }
     }
     const BuildProfile *profile = build_profile_for(hash.c_str());
@@ -931,7 +793,7 @@ int run(void *reserve, unsigned reserve_size)
     logc("xbe: sha256 %s (%s)", hash.c_str(), profile ? profile->name : "UNKNOWN build");
     if (!known_build && !g_cfg.force) {
         std::string known;
-        for (const BuildProfile *p : kProfiles) known += std::string("\n  ") + p->name + ": " + p->sha256;
+        for (const auto &k : kKnownXbes) known += std::string("\n  ") + k.profile->name + ": " + k.sha256;
         startup_error("This default.xbe is not a build the port supports (its SHA-256 is " + hash + "). Supported:" + known +
                       "\nThe port's address tables are for those builds only; --force tries anyway.");
         return 1;
@@ -988,18 +850,17 @@ int run(void *reserve, unsigned reserve_size)
     // A widescreen shape other than 16:9 where the build's 16/9 constant is known; the others keep 16:9
     if (pt.aspect) install_ngb_aspect();
     else g_cfg.aspect_w = 16, g_cfg.aspect_h = 9;
-    if (pt.exit_menu == ExitMenu::Ngb) install_ngb_exitmenu(); // the main menu's EXIT GAME row
-    if (pt.exit_menu == ExitMenu::Ng04) install_ng04_exitmenu(); // Ninja Gaiden (2004)'s title menu: the same, its own way
-    if (pt.music51) install_music51_fix(); // the music player's six channels at -96 dB
+    if (pt.ngb_exit_menu) install_ngb_exitmenu(*pt.ngb_exit_menu); // the main menu's EXIT GAME row
+    if (pt.ng04_exit_menu) install_ng04_exitmenu(*pt.ng04_exit_menu); // Ninja Gaiden (2004)'s title menu: the same, its own way
     const XbeSection *text = g_xbe.section_named(".text");
+    if (pt.music51 && text) install_music51_fix(text->vaddr, text->vsize); // the music player's six channels at -96 dB
     if (pt.cpu_textures && text) install_cpu_textures(text->vaddr, text->vsize); // (ngb_cpu_textures.cpp)
     if (pt.saved_volumes && text) install_saved_volumes(text->vaddr, text->vsize); // at a cold start (ngb_sound_boot.cpp)
     if (pt.hud_probe && text) xd3d::install_hud_probe((uint8_t *)(uintptr_t)text->vaddr, text->vsize); // in play, as the game says
     // Ⓐ in Ranking's Live boxes (and Ninja Gaiden (2004)'s Master Ninja Tournament): the port's Xbox Live dashboard when it
     // can run (dashboard.cpp), else cancel as Ⓑ
     const bool live_dash = !running_unknown() && !running_program(Program::Dashboard) && dashboard_available();
-    if (!live_dash && pt.live_boxes == LiveBoxes::Ngb) install_ngb_livedash();
-    if (!live_dash && pt.live_boxes == LiveBoxes::Ng04) install_ng04_livedash();
+    if (!live_dash && pt.live_boxes) install_live_boxes(*pt.live_boxes);
     if (live_dash) logf("live boxes: Ⓐ on their dashboard choices opens the port's Xbox Live dashboard (dashboard.cpp)");
     // A program the port does not know drives the hardware itself: the NIC with its cable out, the display, USB
     if (running_unknown() && !online_enabled()) nvnet_install_unplugged();

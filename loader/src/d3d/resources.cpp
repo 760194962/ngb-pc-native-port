@@ -333,7 +333,7 @@ const Hle *hle_resource_table(size_t *count)
 //   0x3CA170 (106 bytes) = BLACK 0x269AC0 D3D_CreateSurfaceHeader (eax = data, edi = parent, format, size on the stack);
 //   0x3C8580 (70 bytes, calls the two above) = BLACK 0x26C780 D3DTexture_GetSurfaceLevel2 (eax = texture, level on the stack).
 static const Hle kNgbTable[] = {
-#include "ngb/resources_table.inc"
+#include "games/ngb/resources_table.inc"
     {0x003ceab0u, "D3D_GetLevelInfo", (void *)&D3D_GetLevelInfo, "s s s s s s s s", false},
     {0x003ca170u, "D3D_CreateSurfaceHeader", (void *)&D3D_CreateSurfaceHeader, "eax edi s s", true},
     {0x003c8580u, "D3DTexture_GetSurfaceLevel2", (void *)&D3DTexture_GetSurfaceLevel2, "eax s", true},

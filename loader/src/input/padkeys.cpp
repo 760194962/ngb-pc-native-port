@@ -1,6 +1,7 @@
 #include "input/padkeys.h"
 
-#include "input/bindings.h"
+#include "keynames.h"
+#include "padlayout.h"
 
 #include <windows.h>
 
@@ -11,16 +12,10 @@ namespace padkeys {
 
 namespace {
 
-const char *const kIni[kInputs] = {"a",     "b",      "x",     "y",      "black", "white", "lt",     "rt",
-                                   "start", "back",   "lthumb", "rthumb", "dup",   "ddown", "dleft",  "dright",
-                                   "lup",   "ldown",  "lleft", "lright", "rup",   "rdown", "rleft",  "rright"};
-
-// Default keys (the user's layout can replace any of them from the launcher's Controls page)
-const uint16_t kDefaults[kInputs][2] = {
-    {'L', 0}, {'I', 0}, {'J', 0}, {'K', 0}, {'Z', 0}, {'X', 0}, {'O', 0}, {'Q', 0},
-    {'B', 0}, {'V', 0}, {'C', 0}, {'N', 0},
-    {'T', 0}, {'G', 0}, {'F', 0}, {'H', 0},
-    {'W', 0}, {'S', 0}, {'A', 0}, {'D', 0}, {VK_UP, 0}, {VK_DOWN, 0}, {VK_LEFT, 0}, {VK_RIGHT, 0}};
+static_assert(kInputs == padlayout::kInputs && kButtons == padlayout::kButtons, "padkeys::Input is padlayout's order");
+using padlayout::kIni;
+// the default keys (padlayout.h); the user's layout can replace any of them from the launcher's Controls page
+using padlayout::kDefaults;
 
 uint16_t g_keys[kInputs][2];
 int g_map[kButtons]; // the PC pad button each game button comes from (kA..kRThumb); its own by default
@@ -77,8 +72,8 @@ bool load_ini(const char *key, const char *value)
         if (i < 0) return true; // a kb_ line this build does not know
         std::string v = value;
         size_t comma = v.find(',');
-        g_keys[i][0] = bindings::key_from_ini(v.substr(0, comma));
-        g_keys[i][1] = comma == std::string::npos ? 0 : bindings::key_from_ini(v.substr(comma + 1));
+        g_keys[i][0] = keynames::from_ini(v.substr(0, comma));
+        g_keys[i][1] = comma == std::string::npos ? 0 : keynames::from_ini(v.substr(comma + 1));
         return true;
     }
     if (!strncmp(key, "padmap_", 7)) {
@@ -93,8 +88,8 @@ void save_ini(FILE *f)
 {
     ensure_defaults();
     for (int i = 0; i < kInputs; i++) {
-        std::string v = bindings::key_ini(g_keys[i][0]);
-        if (g_keys[i][1]) v += "," + bindings::key_ini(g_keys[i][1]);
+        std::string v = keynames::ini_name(g_keys[i][0]);
+        if (g_keys[i][1]) v += "," + keynames::ini_name(g_keys[i][1]);
         fprintf(f, "kb_%s = %s\n", kIni[i], v.c_str());
     }
     for (int i = 0; i < kButtons; i++)

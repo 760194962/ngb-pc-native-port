@@ -5,6 +5,7 @@
 // xemu (black.ini online_eeprom / online_hdd, only read): the first time whole, later the accounts the port lacks. What
 // the game or the dashboard writes to the config area (an account made in the port's Xbox Live dashboard) goes to
 // online_accounts.bin. Nothing of these files is logged.
+#include "sha256.h"
 #include "net/online.h"
 #include "game_features.h"
 
@@ -345,14 +346,7 @@ bool acct_consts(AcctConsts &k)
         fclose(f);
     }
     if (x.size() < 0x1000) return false;
-    BCRYPT_ALG_HANDLE alg = nullptr;
-    uint8_t digest[32] = {};
-    if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0) return false;
-    BCryptHash(alg, nullptr, 0, x.data(), (ULONG)x.size(), digest, 32);
-    BCryptCloseAlgorithmProvider(alg, 0);
-    char hex[65];
-    for (int i = 0; i < 32; i++) snprintf(hex + i * 2, 3, "%02x", digest[i]);
-    if (strcmp(hex, kProfileXod.sha256)) return false;
+    if (build_profile_for(sha256_hex(x).c_str()) != &kProfileXod) return false; // the dashboard build the port knows (shared/known_xbes.inc)
     uint32_t base, nsec, secp;
     memcpy(&base, &x[0x104], 4);
     memcpy(&nsec, &x[0x11C], 4);

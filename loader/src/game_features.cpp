@@ -13,14 +13,15 @@ bool running_unknown() { return !g_cfg.profile; }
 //  BLACK's own patches      x
 //  other screen shapes           x(1)                         x(1)
 //  HUD at the sides              x(1)                         x(1)
-//  EXIT GAME row                 Ngb                          Ng04
+//  EXIT GAME row                 Ngb(3)                       Ng04(3)
 //  5.1 music fix                 x
 //  CPU textures kept             x     x      x               x     x     x          x            x
 //  saved volumes                 x                            x
-//  Live boxes cancel (2)         Ngb                          Ng04        Ng04
+//  Live boxes cancel (2)         Ngb(3)                       Ng04(3)     Ng04(3)
 //
 // (1) where the build's address of it is known (BuildProfile::aspect_const, ::wide2d)
 // (2) only when the port's own Xbox Live dashboard cannot run (main.cpp)
+// (3) where the build has their addresses (BuildProfile::patch_sites, games/patch_sites.h)
 Patches patches_for(const BuildProfile *p)
 {
     Patches r;
@@ -30,13 +31,18 @@ Patches patches_for(const BuildProfile *p)
     r.hud_probe = p->wide2d != nullptr;
     r.cpu_textures = p->game != Game::Black;
     const bool main = p->program == Program::Main;
+    // at the build's addresses (games/patch_sites.h): only the builds that have them
+    if (const PatchSites *s = p->patch_sites) {
+        r.ngb_exit_menu = s->ngb_exit_menu;
+        r.ng04_exit_menu = s->ng04_exit_menu;
+        if (s->live_boxes || s->downloader) r.live_boxes = s;
+    }
     switch (p->game) {
     case Game::NinjaGaidenBlack:
-        if (main) r.exit_menu = ExitMenu::Ngb, r.music51 = true, r.saved_volumes = true, r.live_boxes = LiveBoxes::Ngb;
+        if (main) r.music51 = true, r.saved_volumes = true; // found by their bytes in any build
         break;
     case Game::NinjaGaiden2004:
-        if (main) r.exit_menu = ExitMenu::Ng04, r.saved_volumes = true;
-        if (main || p->program == Program::Downloader) r.live_boxes = LiveBoxes::Ng04;
+        if (main) r.saved_volumes = true; // found by its bytes in any build
         break;
     case Game::Black:
     case Game::XboxDashboard:
