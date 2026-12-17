@@ -173,13 +173,20 @@ uint32_t __stdcall D3DResource_AddRef(Resource *pThis)
     return pThis->Common & COMMON_REFCOUNT_MASK;
 }
 
+// As the library's: the last reference destroys the resource only while the device holds none of its own
+// (COMMON_INTREFCOUNT_MASK: device_hold below, and the library's SetIndices where it runs natively); otherwise
+// the count goes to 0 and the device's release calls D3D_DestroyResource when it lets go.
 uint32_t __stdcall D3DResource_Release(Resource *pThis)
 {
     DTRACE("%p", pThis);
     uint32_t n = pThis->Common & COMMON_REFCOUNT_MASK;
     if (n == 0) return 0;
+    if (n == 1 && !(pThis->Common & COMMON_INTREFCOUNT_MASK)) {
+        pThis->Common--;
+        destroy(pThis);
+        return 0;
+    }
     pThis->Common--;
-    if (n == 1) destroy(pThis);
     return n - 1;
 }
 
@@ -187,6 +194,57 @@ void __stdcall D3D_DestroyResource(Resource *pResource)
 {
     DTRACE("%p", pResource);
     destroy(pResource);
+}
+
+// ---- the device's hold on what is bound ----
+// The library counts in Common's bits 19-22 (COMMON_INTREFCOUNT_MASK, 0x80000 a slot) how many of the device's slots hold
+// a resource (XDK 5659, 5849): SetTexture, SetPalette, SetStreamSource and SetIndices add one for the resource they bind
+// and take one from the one they replace, destroying that one when neither a reference nor a hold is left
+// (Common & 0x78FFFF == 0); SetRenderTarget does the same for the target and the depth buffer, with a surface's parent.
+// Release then destroys only what no slot holds, so a game may release what is still bound and the device keeps it until
+// it lets it go. A let-go of what is not held is skipped and logged once (the loader's own headers: the frame buffers it
+// copies over). --no-device-hold: nothing counted.
+void device_hold(Resource *r)
+{
+    if (!r || !g_cfg.device_hold) return;
+    r->Common += 0x80000;
+}
+
+void device_let_go(Resource *r)
+{
+    if (!r || !g_cfg.device_hold) return;
+    if (!(r->Common & COMMON_INTREFCOUNT_MASK)) {
+        KNOTE_ONCE("[d3d] the device lets go of %p (Common 0x%08x), which it does not hold: left as it is", r, r->Common);
+        return;
+    }
+    r->Common -= 0x80000;
+    if (!(r->Common & (COMMON_INTREFCOUNT_MASK | COMMON_REFCOUNT_MASK))) destroy(r);
+}
+
+// A surface's parent is held with the surface's first hold
+void device_hold_target(Surface *s)
+{
+    if (!s || !g_cfg.device_hold) return;
+    if (!(s->Common & COMMON_INTREFCOUNT_MASK) && resource_type(s) == RTYPE_SURFACE && s->Parent) s->Parent->Common += 0x80000;
+    s->Common += 0x80000;
+}
+
+// With the last hold the parent is let go, and a surface no reference is left on destroyed
+void device_let_go_target(Surface *s)
+{
+    if (!s || !g_cfg.device_hold) return;
+    if (!(s->Common & COMMON_INTREFCOUNT_MASK)) {
+        KNOTE_ONCE("[d3d] the device lets go of target %p (Common 0x%08x), which it does not hold: left as it is", s, s->Common);
+        return;
+    }
+    if ((s->Common & COMMON_INTREFCOUNT_MASK) == 0x80000) {
+        if (resource_type(s) == RTYPE_SURFACE && s->Parent) device_let_go(s->Parent);
+        if (!(s->Common & COMMON_REFCOUNT_MASK)) {
+            destroy(s);
+            return;
+        }
+    }
+    s->Common -= 0x80000;
 }
 
 void __stdcall D3DResource_BlockUntilNotBusy(Resource *pThis) { DTRACE("%p", pThis); }

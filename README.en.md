@@ -31,12 +31,13 @@ This repository is a fork of [akirahayabusa/ngb-pc-native-port](https://github.c
     (Hurricane/All) in OPTIONS → CONTROLLER SETTINGS.
   - *Black Hurricane x2.1 (JP/EN) menu*: Essence-Only Charging, Skip Any Cutscene, Intercept (Hurricane Pack/Black/Off)
     and Left Stick for Camera when charging EUT (This won't work well with Essence-Only Charging on); chapter 1's corpse restored to the original behaviour.
-- **Automatic releases**: a GitHub Action checks upstream every hour; when upstream publishes a release, it is merged into
-  `main`, built (MSVC, Win32), packed and published here as `v<version>-fork1`. A merge conflict or failed build publishes nothing.
-
-This branch (main) checks upstream for new releases every hour (`.github/workflows/follow-upstream.yml`): a new upstream
-release is merged in, built and packed, and published as `v<version>-fork1` with the patches and notes of the previous
-fork release; older releases stay. A merge conflict or a failed build publishes nothing, and GitHub mails the failure.
+- **Backported fixes from upstream `NINJA x DOA 1.1.0`** (versioned as `3.0.0-NxD1.1.0`):
+  - *Ninja Gaiden Black / 2004 texture leak* (upstream `060c968`, `d0e0711`): moves the device texture slots from `+0xF98` (palettes) to `+0xF88` and tracks device-held refcounts on bound textures, palettes, streams and render targets (`--no-device-hold` restores the previous behaviour).
+  - *NVIDIA `Alt+Enter` display-mode switch crash* (upstream `10c803c`): uses a shader draw (`copy_texture`) instead of scaled `StretchRect` between host textures so a subsequent `ResetEx` does not crash in the NVIDIA driver.
+- **Upstream NG change alerts**: this branch (`main`) stays on upstream `v3.0.0` (the final standalone Ninja Gaiden
+  launcher release before upstream expanded into [akirahayabusa/xbox-og-ninja-x-doa-pc-native-port](https://github.com/akirahayabusa/xbox-og-ninja-x-doa-pc-native-port)).
+  Automatic merging and releasing are disabled; `.github/workflows/follow-upstream.yml` checks upstream releases daily
+  and opens an issue in this repository when Ninja Gaiden or shared loader changes appear, for manual backport review.
 
 Release notes are mostly in Chinese; this section is the English summary. Details of each patch are under "Menu patches (this fork)" below.
 

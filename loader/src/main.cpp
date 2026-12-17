@@ -106,6 +106,8 @@ void usage()
            "  --no-reverb       do not mix the room reverb\n"
            "  --reverb-gain K   room reverb level (default 1.0)\n"
            "  --background      (tests) start minimised without focus, audio muted\n"
+           "  --no-device-hold  (comparison) bound textures, palettes, streams and render targets are not\n"
+           "                    counted as held by the device, as before\n"
            "  --wav <file>      record the audio output as a WAV file\n"
            "  --rawvideo <file> record the picture as raw BGRX frames from --shot-start for --clip-seconds (default 4)\n"
            "  --mouse-sens K    mouse look sensitivity, K x 0.022 degrees per count (default 2.0)\n"
@@ -318,6 +320,7 @@ bool parse_args()
         else if (a == L"--no-ramp") g_cfg.ramp = false;
         else if (a == L"--rescale-at") { if (!next(g_cfg.rescale_at)) return false; }
         else if (a == L"--background") g_cfg.background = true;
+        else if (a == L"--no-device-hold") g_cfg.device_hold = false;
         else if (a == L"--api-count") g_cfg.api_count = true;
         else if (a == L"--trace-fog-ps") g_cfg.trace_fog_ps = true;
         else if (a == L"--wav") { if (!next(g_cfg.wav_path)) return false; }

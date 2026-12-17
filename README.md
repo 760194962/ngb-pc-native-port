@@ -151,8 +151,14 @@ Redump 的「Ninja Gaiden (USA, Asia) (En,Ja)」也支持：同一个 1.02.04，
 两个补丁，把选项做进游戏自己的 OPTIONS 菜单；只在本移植版和模拟器上测试过，在 Xbox 360 上似乎不能用。生成脚本在 `tools/`，补丁文件随 release
 发布，都以 Redump 原版镜像为底，启动器「安装」页选上就能装。
 
-本分支（main）每小时自动检查上游的新版本（`.github/workflows/follow-upstream.yml`）：上游发布新版后，合并进来、编译打包，
-发布 `v<版本>-fork1`，补丁和说明沿用上一版；旧版本都保留。合并有冲突或编译失败时不会发布，GitHub 会发邮件通知。
+本分支（main）停留在上游最后一个独立《忍者龙剑传》启动器版本 `v3.0.0`（上游后续扩展为多系列合集仓库
+[akirahayabusa/xbox-og-ninja-x-doa-pc-native-port](https://github.com/akirahayabusa/xbox-og-ninja-x-doa-pc-native-port)），
+已停止自动合并与自动发布；版本号采用 `3.0.0-NxD<上游版本>` 格式标明从整合版回移的修复来源。`.github/workflows/follow-upstream.yml` 改为每日只读巡检上游新版本：一旦检测到忍龙专属代码或共用加载器底层改动，
+会在本仓库自动新建 Issue 提醒人工评估是否回移。
+
+- **从上游整合版 `NINJA x DOA 1.1.0` 回移的修复**（`3.0.0-NxD1.1.0`）：
+  - **黑之章 / 忍龙 2004 贴图泄漏修复**（上游 `060c968`、`d0e0711`）：将设备贴图槽从 `+0xF98`（调色板槽）修正为 `+0xF88`，并按 Xbox D3D8 规则统计绑定资源的设备持有计数（`SetTexture` / `SetPalette` / `SetStreamSource` / `SetRenderTarget`），避免内联 `SetPalette(0, NULL)` 破坏 0 号贴图引用计数导致贴图永不释放；命令行 `--no-device-hold` 可切回旧行为。
+  - **NVIDIA 显卡 `Alt+Enter` 切换显示模式崩溃修复**（上游 `10c803c`）：将纹理间的缩放复制改为着色器绘制（`copy_texture`），避免缩放 `StretchRect` 之后触发 `ResetEx` 导致 NVIDIA 驱动崩溃。
 
 - **黑之章 飓风版 vb-jp-x2.1**（`tools/ngb_x21_menu.py`）
   - GENERAL SETTINGS：
