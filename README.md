@@ -151,8 +151,10 @@ Redump 的「Ninja Gaiden (USA, Asia) (En,Ja)」也支持：同一个 1.02.04，
 两个补丁，把选项做进游戏自己的 OPTIONS 菜单；只在本移植版和模拟器上测试过，在 Xbox 360 上似乎不能用。生成脚本在 `tools/`，补丁文件随 release
 发布，都以 Redump 原版镜像为底，启动器「安装」页选上就能装。
 
-本分支（main）每小时自动检查上游的新版本（`.github/workflows/follow-upstream.yml`）：上游发布新版后，合并进来、编译打包，
-发布 `v<版本>-fork1`，补丁和说明沿用上一版；旧版本都保留。合并有冲突或编译失败时不会发布，GitHub 会发邮件通知。
+本分支（main）停留在上游最后一个独立《忍者龙剑传》启动器版本 `v3.0.0`（上游后续扩展为多系列合集仓库
+[akirahayabusa/xbox-og-ninja-x-doa-pc-native-port](https://github.com/akirahayabusa/xbox-og-ninja-x-doa-pc-native-port)），
+已停止自动合并与自动发布。`.github/workflows/follow-upstream.yml` 改为每日只读巡检上游新版本：一旦检测到忍龙专属代码或共用加载器底层改动，
+会在本仓库自动新建 Issue 提醒人工评估是否回移。
 
 - **黑之章 飓风版 vb-jp-x2.1**（`tools/ngb_x21_menu.py`）
   - GENERAL SETTINGS：
