@@ -106,6 +106,7 @@ extern HostRT *g_ms_bound;
 void ms_resolve_bound();
 void ms_resolve(HostRT &h);
 void ms_tex_written(HostRT &h);
+bool copy_texture(IDirect3DTexture9 *src, const RECT *a, IDirect3DTexture9 *dst, const RECT *b, D3DTEXTUREFILTERTYPE filter);
 uint32_t g_device_gen;       // new devices made (recreate_device): statics holding host objects check it
 // Objects some debug paths keep in statics of their own (--rawvideo, flash_watch, --debug-frame): let go with the rest
 // of the device (drop_device_objects) and made again by those paths
@@ -356,10 +357,11 @@ IDirect3DPixelShader9 *compile_ps(const char *src, const char *name, const char 
 
 // Draw a full-screen quad with `ps` sampling `src` into (color, depth); restores the game's device state.
 // w, h: the size of `color` (the quad covers it, or only `dst` when given); linear: filter `src` (for
-// scaling), else point-sample.
+// scaling), else point-sample. uv: the part of `src` sampled (u0, v0, u1, v1; all of it when not given).
 void fullscreen_pass(IDirect3DPixelShader9 *ps, IDirect3DBaseTexture9 *src, IDirect3DSurface9 *color, IDirect3DSurface9 *depth,
                      uint32_t w, uint32_t h, bool write_depth, const float *c0 = nullptr, bool linear = false,
-                     const RECT *dst = nullptr, IDirect3DBaseTexture9 *src2 = nullptr, const float *c1 = nullptr)
+                     const RECT *dst = nullptr, IDirect3DBaseTexture9 *src2 = nullptr, const float *c1 = nullptr,
+                     const float *uv = nullptr)
 {
     IDirect3DDevice9 *d = host3d::dev();
     IDirect3DStateBlock9 *sb = nullptr;
@@ -397,9 +399,10 @@ void fullscreen_pass(IDirect3DPixelShader9 *ps, IDirect3DBaseTexture9 *src, IDir
     d->SetRenderState(D3DRS_COLORWRITEENABLE, write_depth ? 0 : 0xF);
     RECT r = dst ? *dst : RECT{0, 0, (LONG)w, (LONG)h};
     float x0 = r.left - 0.5f, y0 = r.top - 0.5f, x1 = r.right - 0.5f, y1 = r.bottom - 0.5f;
+    const float u0 = uv ? uv[0] : 0, v0 = uv ? uv[1] : 0, u1 = uv ? uv[2] : 1, v1 = uv ? uv[3] : 1;
     struct V {
         float x, y, z, rhw, u, v;
-    } q[4] = {{x0, y0, 0, 1, 0, 0}, {x1, y0, 0, 1, 1, 0}, {x0, y1, 0, 1, 0, 1}, {x1, y1, 0, 1, 1, 1}};
+    } q[4] = {{x0, y0, 0, 1, u0, v0}, {x1, y0, 0, 1, u1, v0}, {x0, y1, 0, 1, u0, v1}, {x1, y1, 0, 1, u1, v1}};
     host3d::begin_scene();
     d->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, q, sizeof(V));
     d->SetRenderTarget(0, old_rt);
@@ -959,6 +962,34 @@ HostRT *g_ms_bound;   // the multisampled target bound now
 const char kCopyPS[] = "sampler2D s : register(s0);\n"
                        "float4 main(float2 uv : TEXCOORD0) : COLOR0 { return tex2D(s, uv); }\n";
 IDirect3DPixelShader9 *g_copy_ps;
+
+// A copy from part of one host texture into part of another (a, b: their rectangles, all of it when null). The same
+// size: StretchRect (a copy). Scaled: a draw with the copy shader, as the GPU's own copy is on the Xbox. A scaled
+// StretchRect between two render target textures left the NVIDIA driver (RTX 3060, 2026-12-14) so that the next
+// ResetEx crashed in its own thread (nvd3dum.dll, a null pointer). Press-file "cfg:drawcopy:0": StretchRect for those too.
+bool copy_texture(IDirect3DTexture9 *src, const RECT *a, IDirect3DTexture9 *dst, const RECT *b, D3DTEXTUREFILTERTYPE filter)
+{
+    D3DSURFACE_DESC sd = {}, dd = {};
+    if (!src || !dst || FAILED(src->GetLevelDesc(0, &sd)) || FAILED(dst->GetLevelDesc(0, &dd))) return false;
+    const RECT sa = a ? *a : RECT{0, 0, (LONG)sd.Width, (LONG)sd.Height};
+    const RECT db = b ? *b : RECT{0, 0, (LONG)dd.Width, (LONG)dd.Height};
+    const bool same = sa.right - sa.left == db.right - db.left && sa.bottom - sa.top == db.bottom - db.top;
+    IDirect3DSurface9 *to = nullptr;
+    if (FAILED(dst->GetSurfaceLevel(0, &to))) return false;
+    host3d::end_scene();
+    bool ok = true;
+    if (!same && g_cfg.draw_copy && !g_copy_ps) g_copy_ps = compile_ps(kCopyPS, "mscopy");
+    if (!same && g_cfg.draw_copy && g_copy_ps) {
+        const float uv[4] = {(float)sa.left / sd.Width, (float)sa.top / sd.Height, (float)sa.right / sd.Width, (float)sa.bottom / sd.Height};
+        fullscreen_pass(g_copy_ps, src, to, nullptr, dd.Width, dd.Height, false, nullptr, filter == D3DTEXF_LINEAR, &db, nullptr, nullptr, uv);
+    } else {
+        IDirect3DSurface9 *from = nullptr;
+        ok = SUCCEEDED(src->GetSurfaceLevel(0, &from)) && SUCCEEDED(host3d::dev()->StretchRect(from, &sa, to, &db, same ? D3DTEXF_POINT : filter));
+        if (from) from->Release();
+    }
+    to->Release();
+    return ok;
+}
 
 bool ms_target(const HostRT &h)
 {
@@ -1522,16 +1553,12 @@ void upload_cpu_backbuffer()
     }
     g_bb_cpu_sys->UnlockRect(0);
     if (FAILED(d->UpdateTexture(g_bb_cpu_sys, g_bb_cpu_def))) return;
-    IDirect3DSurface9 *from = nullptr, *to = nullptr;
     HostRT &bb = host_rt(g_backbuffer);
-    if (SUCCEEDED(g_bb_cpu_def->GetSurfaceLevel(0, &from)) && bb.tex && SUCCEEDED(bb.tex->GetSurfaceLevel(0, &to))) {
-        host3d::end_scene();
+    if (bb.tex) {
         ms_resolve(bb); // its draws first, the CPU's pixels over them
-        d->StretchRect(from, nullptr, to, nullptr, D3DTEXF_POINT);
+        copy_texture(g_bb_cpu_def, nullptr, bb.tex, nullptr, D3DTEXF_POINT);
         ms_tex_written(bb);
     }
-    if (from) from->Release();
-    if (to) to->Release();
 }
 // Render targets the CPU writes into: Ninja Gaiden 2004's downloader draws a button picture into a small target and
 // then writes the label beside it with XFONT (D3DSurface_LockRect, then the glyphs into the memory; r760). The picture
@@ -1573,14 +1600,10 @@ void rt_cpu_lock(const Surface *s)
         if (c.data == s->Data && c.w == w && c.h == h) return; // already read since the last upload
     IDirect3DDevice9 *d = host3d::dev();
     IDirect3DTexture9 *xbox_size_rt = scratch_rt(w, h);
-    IDirect3DSurface9 *from = nullptr, *to = nullptr, *sys = cpu_rt_sys(w, h);
-    if (!xbox_size_rt || !sys || FAILED(it->second.tex->GetSurfaceLevel(0, &from)) || FAILED(xbox_size_rt->GetSurfaceLevel(0, &to))) {
-        if (from) from->Release();
-        return;
-    }
-    host3d::end_scene();
+    IDirect3DSurface9 *to = nullptr, *sys = cpu_rt_sys(w, h);
+    if (!xbox_size_rt || !sys || FAILED(xbox_size_rt->GetSurfaceLevel(0, &to))) return;
     D3DLOCKED_RECT lr;
-    if (SUCCEEDED(d->StretchRect(from, nullptr, to, nullptr, D3DTEXF_LINEAR)) && SUCCEEDED(d->GetRenderTargetData(to, sys)) &&
+    if (copy_texture(it->second.tex, nullptr, xbox_size_rt, nullptr, D3DTEXF_LINEAR) && SUCCEEDED(d->GetRenderTargetData(to, sys)) &&
         SUCCEEDED(sys->LockRect(&lr, nullptr, D3DLOCK_READONLY))) {
         uint8_t *mem = (uint8_t *)phys_to_virt(s->Data);
         for (uint32_t y = 0; y < h; y++) memcpy(mem + y * pitch, (const uint8_t *)lr.pBits + y * lr.Pitch, w * 4);
@@ -1589,7 +1612,6 @@ void rt_cpu_lock(const Surface *s)
         static bool noted;
         if (!noted) noted = true, logf("[d3d] a render target is written by the CPU (%ux%u at 0x%08x): read back, uploaded before the next draw", w, h, s->Data);
     }
-    from->Release();
     to->Release();
 }
 
@@ -1607,13 +1629,10 @@ void rt_cpu_upload()
         const uint8_t *mem = (const uint8_t *)phys_to_virt(c.data);
         for (uint32_t y = 0; y < c.h; y++) memcpy((uint8_t *)lr.pBits + y * lr.Pitch, mem + y * c.pitch, c.w * 4);
         sys->UnlockRect();
-        IDirect3DSurface9 *mid = nullptr, *to = nullptr;
-        if (SUCCEEDED(xbox_size_rt->GetSurfaceLevel(0, &mid)) && SUCCEEDED(it->second.tex->GetSurfaceLevel(0, &to))) {
-            host3d::end_scene();
-            if (SUCCEEDED(d->UpdateSurface(sys, nullptr, mid, nullptr))) d->StretchRect(mid, nullptr, to, nullptr, D3DTEXF_LINEAR);
-        }
+        IDirect3DSurface9 *mid = nullptr;
+        if (SUCCEEDED(xbox_size_rt->GetSurfaceLevel(0, &mid)) && SUCCEEDED(d->UpdateSurface(sys, nullptr, mid, nullptr)))
+            copy_texture(xbox_size_rt, nullptr, it->second.tex, nullptr, D3DTEXF_LINEAR);
         if (mid) mid->Release();
-        if (to) to->Release();
     }
     g_cpu_rts.clear();
 }
@@ -2166,11 +2185,7 @@ void rebuild_changed_targets()
         if (g_ms_bound == &g_rts[key]) g_ms_bound = nullptr;
         g_rts.erase(key);
         HostRT &n = host_rt_at((uint32_t)(key >> 24), (uint32_t)(key >> 12) & 0xFFF, (uint32_t)key & 0xFFF);
-        IDirect3DSurface9 *a = nullptr, *b = nullptr;
-        if (n.tex && SUCCEEDED(old.tex->GetSurfaceLevel(0, &a)) && SUCCEEDED(n.tex->GetSurfaceLevel(0, &b)))
-            d->StretchRect(a, nullptr, b, nullptr, D3DTEXF_LINEAR);
-        if (a) a->Release();
-        if (b) b->Release();
+        if (n.tex) copy_texture(old.tex, nullptr, n.tex, nullptr, D3DTEXF_LINEAR);
         for (IUnknown *p : {(IUnknown *)old.tex, (IUnknown *)old.smooth, (IUnknown *)old.reduced, (IUnknown *)old.soft,
                             (IUnknown *)old.soft_tmp, (IUnknown *)old.ms})
             if (p) p->Release();
@@ -2207,11 +2222,7 @@ void change_render_scale(int pic_w, int pic_h)
     release_host_targets();
     for (auto &o : old) {
         HostRT &n = host_rt_at((uint32_t)(o.first >> 24), (uint32_t)(o.first >> 12) & 0xFFF, (uint32_t)o.first & 0xFFF);
-        IDirect3DSurface9 *a = nullptr, *b = nullptr;
-        if (n.tex && SUCCEEDED(o.second->GetSurfaceLevel(0, &a)) && SUCCEEDED(n.tex->GetSurfaceLevel(0, &b)))
-            host3d::dev()->StretchRect(a, nullptr, b, nullptr, D3DTEXF_LINEAR);
-        if (a) a->Release();
-        if (b) b->Release();
+        if (n.tex) copy_texture(o.second, nullptr, n.tex, nullptr, D3DTEXF_LINEAR);
         o.second->Release();
     }
     rebind_game_target();
@@ -2696,6 +2707,12 @@ HRESULT __stdcall D3DDevice_SetRenderTarget(Surface *pRenderTarget, Surface *pNe
              pRenderTarget == g_backbuffer ? " (back buffer)" : "", pNewZStencil, pRenderTarget->Common, pRenderTarget->Format,
              pRenderTarget->Size);
     }
+    // held as the library holds them: the new target, then the old one let go; the old depth buffer let go,
+    // then the new one held. No target keeps the one there is.
+    device_hold_target(pRenderTarget ? pRenderTarget : g_st.render_target);
+    device_let_go_target(g_st.render_target);
+    device_let_go_target(g_st.depth_stencil);
+    device_hold_target(pNewZStencil);
     if (pRenderTarget) {
         g_st.render_target = pRenderTarget;
         dev_field<Surface *>(DEV_RENDERTARGET) = pRenderTarget;
@@ -3416,19 +3433,41 @@ void __stdcall D3DDevice_SetScissors(uint32_t Count, BOOL Exclusive, const D3DRE
 
 // ---- textures and streams ----
 
+// The device's slots as the library keeps them (the textures at +0xF88 in 5849 and 5659, their palettes 0x10 after),
+// each binding held (d3d/resources.cpp device_hold). Game code reads them: Ninja Gaiden Black's and 2004's inline
+// SetPalette(0, NULL) lets go of +0xF98, where SetTexture put stage 0's texture before (--no-device-hold) and so took
+// a hold the texture never had.
+static Resource **device_slot(uint32_t first, uint32_t stage)
+{
+    return (Resource **)(g_dev + DEV_TEXTURES + first) + stage;
+}
+
 void __stdcall D3DDevice_SetTexture(uint32_t Stage, Resource *pTexture)
 {
     DTRACE("%u, %p", Stage, pTexture);
     if (Stage >= 4) return;
     pb_flush();
     g_st.textures[Stage] = pTexture;
-    ((Resource **)(g_dev + DEV_TEXTURES))[Stage] = pTexture;
+    if (!g_cfg.device_hold) {
+        ((Resource **)(g_dev + DEV_TEXTURES_BEFORE))[Stage] = pTexture;
+        return;
+    }
+    Resource **slot = device_slot(0, Stage), *old = *slot;
+    *slot = pTexture;
+    device_hold(pTexture); // before the let-go: the same texture again stays
+    device_let_go(old);
 }
 
 void __stdcall D3DDevice_SetPalette(uint32_t Stage, Palette *pPalette)
 {
     DTRACE("%u, %p", Stage, pPalette);
-    if (Stage < 4) g_st.palettes[Stage] = pPalette;
+    if (Stage >= 4) return;
+    g_st.palettes[Stage] = pPalette;
+    if (!g_cfg.device_hold) return;
+    Resource **slot = device_slot(0x10, Stage), *old = *slot;
+    *slot = pPalette;
+    device_hold(pPalette);
+    device_let_go(old);
 }
 
 void __stdcall D3DDevice_SetStreamSource(uint32_t StreamNumber, VertexBuffer *pStreamData, uint32_t Stride)
@@ -3436,7 +3475,10 @@ void __stdcall D3DDevice_SetStreamSource(uint32_t StreamNumber, VertexBuffer *pS
     DTRACE("%u, %p, %u", StreamNumber, pStreamData, Stride);
     if (StreamNumber >= 16) return;
     pb_flush();
+    VertexBuffer *old = g_st.streams[StreamNumber].vb;
     g_st.streams[StreamNumber] = {pStreamData, Stride};
+    device_hold(pStreamData);
+    device_let_go(old);
 }
 
 // ---- render / texture-stage states ----

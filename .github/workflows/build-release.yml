@@ -1,0 +1,130 @@
+# Builds the Win32 port (MSVC v141) and packs it with tools/make_release.ps1 -NoGames.
+# - On pull requests touching loader/launcher/shared/packaging: builds, checks, and uploads artifacts (never publishes).
+# - On manual workflow_dispatch: builds, checks, uploads artifacts, and (when publish=true) publishes GitHub Release
+#   v<NGB_VERSION_STRING> carrying over *.xdelta patches and base notes from the previous release.
+name: Build and release
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'loader/**'
+      - 'launcher/**'
+      - 'shared/**'
+      - 'tools/make_release.ps1'
+      - 'tools/ngb_checks.ps1'
+      - '.github/workflows/build-release.yml'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish GitHub Release v<NGB_VERSION_STRING> (uncheck for build-only test)'
+        type: boolean
+        required: false
+        default: true
+      prev_release:
+        description: 'Previous release tag to carry over *.xdelta patches from (blank = latest release)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version from loader/CMakeLists.txt
+        id: ver
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(sed -n 's/^set(NGB_VERSION_STRING "\([^"]*\)").*/\1/p' loader/CMakeLists.txt | head -n 1)
+          if [ -z "$ver" ]; then echo "::error::NGB_VERSION_STRING not found in loader/CMakeLists.txt"; exit 1; fi
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          echo "tag=v$ver" >> "$GITHUB_OUTPUT"
+          echo "Version: $ver (tag: v$ver)"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.publish }}" = "true" ]; then
+            if gh release view "v$ver" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+              echo "::error::Release v$ver already exists; update NGB_VERSION_STRING in loader/CMakeLists.txt first"
+              exit 1
+            fi
+          fi
+
+      # Upstream builds with VS 2017; the VS 2022 compiler (v143) rejects some of its code.
+      - name: Install the VS 2017 toolset (v141)
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $p = Start-Process -Wait -PassThru "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vs_installer.exe" -ArgumentList @(
+            'modify', '--installPath', "`"$vs`"", '--add', 'Microsoft.VisualStudio.Component.VC.v141.x86.x64',
+            '--quiet', '--norestart', '--nocache')
+          if ($p.ExitCode -notin 0, 3010) { throw "vs_installer exited with $($p.ExitCode)" }
+
+      - name: Build
+        shell: pwsh
+        run: |
+          cmake -S loader -B build -A Win32 -T v141
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build --config RelWithDebInfo --parallel
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Pack and check
+        shell: powershell
+        run: |
+          # no games on the runner: the launcher and source checks run, the game runs are left out (-NoGames)
+          ./tools/make_release.ps1 -Bin build/RelWithDebInfo -NoGames
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ngb-hurricane-pc-${{ steps.ver.outputs.ver }}-win32
+          path: |
+            dist/ngb-hurricane-pc-${{ steps.ver.outputs.ver }}-win32.zip
+            dist/ngb-hurricane-pc-${{ steps.ver.outputs.ver }}-win32-symbols.zip
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish == true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver='${{ steps.ver.outputs.ver }}'
+          tag="v$ver"
+          prev='${{ inputs.prev_release }}'
+          if [ -z "$prev" ]; then
+            prev=$(gh release list -R "$GITHUB_REPOSITORY" --limit 20 --json tagName,createdAt \
+              --jq 'sort_by(.createdAt) | last | .tagName')
+          fi
+          if [ -z "$prev" ] || [ "$prev" = "null" ]; then
+            echo "::error::No previous release found to carry over *.xdelta patches"
+            exit 1
+          fi
+          echo "Carrying over *.xdelta patches and patch guide from $prev"
+          gh release download "$prev" -R "$GITHUB_REPOSITORY" -p '*.xdelta' -D dist
+
+          # Compose release notes: version changelog header (dist/RELEASE_v<ver>.md if present) + carried-over guide
+          : > notes.md
+          if [ -f "dist/RELEASE_${tag}.md" ]; then
+            cat "dist/RELEASE_${tag}.md" >> notes.md
+            printf '\n---\n\n' >> notes.md
+          fi
+          gh release view "$prev" -R "$GITHUB_REPOSITORY" --json body --jq .body \
+            | awk '/^## 1\./{flag=1} flag' \
+            | sed -E "s/ngb-hurricane-pc-[^\` ]+-win32\.zip/ngb-hurricane-pc-${ver}-win32.zip/g" \
+            >> notes.md
+
+          title="NGB Hurricane PC ${ver}：启动器 + NG2004 镜头菜单 + 黑之章日英版菜单补丁"
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$title" \
+            --notes-file notes.md --latest \
+            "dist/ngb-hurricane-pc-${ver}-win32.zip" \
+            "dist/ngb-hurricane-pc-${ver}-win32-symbols.zip" \
+            dist/*.xdelta
+          echo "Published $tag (patches carried over from $prev)"

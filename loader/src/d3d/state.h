@@ -90,6 +90,12 @@ uint32_t texture_level_offset(const PixelContainer *pc, uint32_t face, uint32_t 
 void pixel_container_dims(const PixelContainer *pc, uint32_t *w, uint32_t *h, uint32_t *d, uint32_t *levels);
 bool is_volume(const Resource *r); // a volume texture (swizzled, with a depth)
 
+// ---- the device's hold on what is bound (resources.cpp) ----
+void device_hold(Resource *r);           // bound to a slot: textures, palettes, streams
+void device_let_go(Resource *r);         // replaced in its slot: destroyed when nothing holds it any more
+void device_hold_target(Surface *s);     // render target or depth buffer: a surface's parent held with it
+void device_let_go_target(Surface *s);
+
 // ---- draws (draw.cpp) ----
 void init_default_states(); // what the original CreateDevice puts in the state arrays
 bool debug_frame_active();  // --debug-frame N: true while frame N is being built
